@@ -16,6 +16,7 @@ import {
 import { AddShoppingListItemDto } from './dto/add-shopping-list-item.dto';
 import { UpdateShoppingListItemDto } from './dto/update-shopping-list-item.dto';
 import { AddIngredientsFromRecipeDto } from './dto/add-ingredients-from-recipe.dto';
+import { storedIndexFor, viewIndices } from './shopping-list-view';
 
 import { UserEventService } from '../user-events/user-event.service';
 import { UserEventType } from '../../database/schemas/user-event.schema';
@@ -58,21 +59,30 @@ export class ShoppingListService {
     return list;
   }
 
+  /** The stored index of the item the app numbered `index` in its last-loaded tab. */
+  private requireStoredIndex(list: ShoppingListDocument, index: number): number {
+    const stored = storedIndexFor(list.items, index, list.lastViewStatus);
+    if (stored === undefined) {
+      throw new NotFoundException(`Item at index ${index} not found`);
+    }
+    return stored;
+  }
+
   async getFilteredItems(
     userId: string,
     status?: ShoppingListItemStatus,
   ): Promise<any> {
     const list = await this.getCurrentList(userId);
 
-    const sortedItems = [...list.items].sort((a, b) => {
-      const pa = (a as any).position ?? 0;
-      const pb = (b as any).position ?? 0;
-      return pa - pb;
-    });
+    const filteredItems = viewIndices(list.items, status).map((i) => list.items[i]);
 
-    let filteredItems = sortedItems;
-    if (status) {
-      filteredItems = sortedItems.filter((item) => item.status === status);
+    // Remember the tab: the app's item numbers for delete/edit count within it.
+    const viewStatus = status ?? null;
+    if ((list.lastViewStatus ?? null) !== viewStatus) {
+      await this.shoppingListModel.updateOne(
+        { _id: list._id },
+        { $set: { lastViewStatus: viewStatus } },
+      );
     }
 
     await list.populate('items.ingredientId');
@@ -188,12 +198,18 @@ export class ShoppingListService {
   ): Promise<ShoppingListDocument> {
     const list = await this.getCurrentList(userId);
 
-    updates.forEach(update => {
-      if (list.items[update.index]) {
-        list.items[update.index].status = update.status;
-        if (update.status === ShoppingListItemStatus.PURCHASED) {
-          list.items[update.index].purchasedAt = new Date();
-        }
+    // Map every number before changing anything: a status change can move an
+    // item out of the filtered tab the numbers were counted in.
+    const targets = updates.map(update => ({
+      stored: storedIndexFor(list.items, update.index, list.lastViewStatus),
+      status: update.status,
+    }));
+
+    targets.forEach(({ stored, status }) => {
+      if (stored === undefined) return;
+      list.items[stored].status = status;
+      if (status === ShoppingListItemStatus.PURCHASED) {
+        list.items[stored].purchasedAt = new Date();
       }
     });
 
@@ -213,19 +229,17 @@ export class ShoppingListService {
     dto: UpdateShoppingListItemDto,
   ): Promise<ShoppingListDocument> {
     const list = await this.getCurrentList(userId);
+    const stored = this.requireStoredIndex(list, index);
+    const item = list.items[stored];
 
-    if (!list.items[index]) {
-      throw new NotFoundException(`Item at index ${index} not found`);
-    }
+    if (dto.quantity !== undefined) item.quantity = dto.quantity;
+    if (dto.unit !== undefined) item.unit = dto.unit;
+    if (dto.notes !== undefined) item.notes = dto.notes;
 
-    if (dto.quantity !== undefined) list.items[index].quantity = dto.quantity;
-    if (dto.unit !== undefined) list.items[index].unit = dto.unit;
-    if (dto.notes !== undefined) list.items[index].notes = dto.notes;
-    
     if (dto.status !== undefined) {
-      list.items[index].status = dto.status;
+      item.status = dto.status;
       if (dto.status === ShoppingListItemStatus.PURCHASED) {
-        list.items[index].purchasedAt = new Date();
+        item.purchasedAt = new Date();
       }
     }
 
@@ -241,12 +255,9 @@ export class ShoppingListService {
     index: number,
   ): Promise<ShoppingListDocument> {
     const list = await this.getCurrentList(userId);
+    const stored = this.requireStoredIndex(list, index);
 
-    if (!list.items[index]) {
-      throw new NotFoundException(`Item at index ${index} not found`);
-    }
-
-    list.items.splice(index, 1);
+    list.items.splice(stored, 1);
     list.updatedAt = new Date();
     await list.save();
 

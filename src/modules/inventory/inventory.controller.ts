@@ -554,15 +554,11 @@ export class InventoryController {
   ) {
     const userId = req.user._id || req.user.userId;
 
-    const transcript = dto.items
-      .map((i) => `${i.quantity || '1'} ${i.unit || ''} ${i.name}`.trim().replace(/\s+/g, ' '))
-      .join(', ');
-
     this.logger.log(
-      `Adding ${dto.items.length} shopping-list items to inventory for user ${userId} via AI: "${transcript}"`,
+      `Adding ${dto.items.length} shopping-list items to inventory for user ${userId} via AI`,
     );
 
-    const parsedItems = await this.inventoryAiService.parseVoiceTranscript(transcript, country, userId);
+    const parsedItems = await this.inventoryAiService.parseShoppingLines(dto.items ?? [], country, userId);
     const current = await this.inventoryService.countActiveItems(userId);
     const quota = await this.subscriptionService.enforceLiveLimit(
       userId,
@@ -572,9 +568,8 @@ export class InventoryController {
     );
 
     const itemsWithSource = {
-      items: parsedItems.map((parsed, idx) => ({
+      items: parsedItems.map((parsed) => ({
         ...parsed,
-        ingredientId: parsed.ingredientId ?? dto.items[idx]?.ingredientId,
         expiresAt: new Date(Date.now() + parsed.expiryDays * 24 * 60 * 60 * 1000).toISOString(),
         source: InventoryItemSource.SHOPPING_LIST,
       })),

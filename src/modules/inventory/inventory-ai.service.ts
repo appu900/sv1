@@ -23,6 +23,12 @@ import {
   AIResultType,
 } from '../../database/schemas/ai-interaction-event.schema';
 import { normalizeCountry } from '../../utils/countries.util';
+import {
+  chunkLines,
+  fallbackItem,
+  linesToTranscript,
+  ShoppingLine,
+} from './shopping-list-parse';
 
 
 export interface ParsedVoiceItem {
@@ -70,6 +76,36 @@ export class InventoryAiService {
     @Optional() private readonly aiTracker?: AIInteractionService,
   ) {}
 
+
+  /**
+   * Checked-off shopping-list lines as My Kitchen items. Lines go to the AI
+   * in groups (in parallel) so a big shop never overflows its answer. A group
+   * the AI cannot parse is still added, from the lines themselves.
+   */
+  async parseShoppingLines(
+    lines: ShoppingLine[],
+    country?: string,
+    userId?: string,
+  ): Promise<ParsedVoiceItem[]> {
+    const groups = await Promise.all(
+      chunkLines(lines).map(async (group) => {
+        try {
+          const parsed = await this.parseVoiceTranscript(linesToTranscript(group), country, userId);
+          if (parsed.length === 0) return group.map(fallbackItem);
+          return parsed.map((item, i) => ({
+            ...item,
+            ingredientId: item.ingredientId ?? group[i]?.ingredientId,
+          }));
+        } catch (error) {
+          this.logger.warn(
+            `Shopping-list parse failed for ${group.length} lines; adding them as written: ${(error as Error)?.message}`,
+          );
+          return group.map(fallbackItem);
+        }
+      }),
+    );
+    return groups.flat();
+  }
 
   async parseVoiceTranscript(
     transcript: string,

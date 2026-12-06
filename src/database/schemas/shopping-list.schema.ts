@@ -71,6 +71,13 @@ export class ShoppingList {
   @Prop({ type: Date })
   archivedAt?: Date;
 
+  /**
+   * The tab the app last loaded (PENDING, PURCHASED, or null for all items).
+   * Apps send item numbers counted within that tab, so edits map through it.
+   */
+  @Prop({ type: String, enum: [...Object.values(ShoppingListItemStatus), null], default: null })
+  lastViewStatus?: ShoppingListItemStatus | null;
+
   @Prop({ type: Date, default: Date.now })
   createdAt: Date;
 
