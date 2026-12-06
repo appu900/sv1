@@ -59,6 +59,37 @@ export class ShoppingListService {
     return list;
   }
 
+  /**
+   * Sets an item's status. The first time an item is ticked off it is also
+   * queued for My Kitchen, in the same save; the server adds it from there and
+   * retries until it lands (ShoppingListKitchenService). Unticking leaves the
+   * queue alone, as the app always added on tick.
+   */
+  private setStatus(
+    list: ShoppingListDocument,
+    stored: number,
+    status: ShoppingListItemStatus,
+    now: Date,
+  ): void {
+    const item = list.items[stored];
+    const ticked =
+      status === ShoppingListItemStatus.PURCHASED &&
+      item.status !== ShoppingListItemStatus.PURCHASED;
+
+    item.status = status;
+    if (status === ShoppingListItemStatus.PURCHASED) item.purchasedAt = now;
+    if (!ticked || item.kitchenQueuedAt) return;
+
+    item.kitchenQueuedAt = now;
+    list.kitchenQueue.push({
+      ingredientId: (item.ingredientId as any)?._id ?? item.ingredientId,
+      ingredientName: item.ingredientName,
+      quantity: item.quantity,
+      unit: item.unit,
+      queuedAt: now,
+    });
+  }
+
   /** The stored index of the item the app numbered `index` in its last-loaded tab. */
   private requireStoredIndex(list: ShoppingListDocument, index: number): number {
     const stored = storedIndexFor(list.items, index, list.lastViewStatus);
@@ -205,12 +236,10 @@ export class ShoppingListService {
       status: update.status,
     }));
 
+    const now = new Date();
     targets.forEach(({ stored, status }) => {
       if (stored === undefined) return;
-      list.items[stored].status = status;
-      if (status === ShoppingListItemStatus.PURCHASED) {
-        list.items[stored].purchasedAt = new Date();
-      }
+      this.setStatus(list, stored, status, now);
     });
 
     list.updatedAt = new Date();
@@ -237,10 +266,7 @@ export class ShoppingListService {
     if (dto.notes !== undefined) item.notes = dto.notes;
 
     if (dto.status !== undefined) {
-      item.status = dto.status;
-      if (dto.status === ShoppingListItemStatus.PURCHASED) {
-        item.purchasedAt = new Date();
-      }
+      this.setStatus(list, stored, dto.status, new Date());
     }
 
     list.updatedAt = new Date();

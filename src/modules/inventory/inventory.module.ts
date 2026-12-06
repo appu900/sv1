@@ -6,6 +6,7 @@ import { InventoryService } from './inventory.service';
 import { InventoryAiService } from './inventory-ai.service';
 import { InventoryExpiryCronService } from './inventory-expiry-cron.service';
 import { KitchenScanUsageService } from './kitchen-scan-usage.service';
+import { ShoppingListKitchenService } from './shopping-list-kitchen.service';
 import {
   UserInventoryItem,
   UserInventoryItemSchema,
@@ -58,6 +59,7 @@ import { NotificationModule } from '../notification/notification.module';
     InventoryAiService,
     InventoryExpiryCronService,
     KitchenScanUsageService,
+    ShoppingListKitchenService,
   ],
   exports: [InventoryService, InventoryAiService],
 })

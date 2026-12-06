@@ -15,6 +15,7 @@ function makeList(lastViewStatus: ShoppingListItemStatus | null = null) {
       { ingredientName: 'Ham', status: PENDING, position: 2 },
       { ingredientName: 'Mint', status: PURCHASED, position: 0 },
     ] as any[],
+    kitchenQueue: [] as any[],
     save: jest.fn().mockResolvedValue(undefined),
     populate: jest.fn().mockResolvedValue(undefined),
   };
@@ -92,5 +93,54 @@ describe('ShoppingListService item numbers', () => {
     await service.updateItemByIndex('u1', 1, { quantity: '3' } as any);
     expect(list.items[3].quantity).toBe('3'); // Mint
     expect(list.items[1].quantity).toBeUndefined(); // Milk untouched
+  });
+});
+
+describe('ShoppingListService queueing ticked items for My Kitchen', () => {
+  it('queues each newly ticked item, in the same save as the tick', async () => {
+    const list = makeList(PENDING);
+    list.items[0].quantity = '12';
+    const { service } = makeService(list);
+
+    await service.batchUpdateItems('u1', [
+      { index: 0, status: PURCHASED }, // Eggs
+      { index: 1, status: PURCHASED }, // Ham
+    ]);
+
+    expect(list.kitchenQueue.map(e => [e.ingredientName, e.quantity])).toEqual([
+      ['Eggs', '12'],
+      ['Ham', undefined],
+    ]);
+    expect(list.kitchenQueue[0].queuedAt).toBeInstanceOf(Date);
+    expect(list.items[0].kitchenQueuedAt).toBe(list.kitchenQueue[0].queuedAt);
+    expect(list.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not queue items that were already ticked', async () => {
+    const list = makeList(PURCHASED);
+    const { service } = makeService(list);
+
+    await service.batchUpdateItems('u1', [{ index: 0, status: PURCHASED }]); // Mint
+    expect(list.kitchenQueue).toEqual([]);
+  });
+
+  it('does not queue an item twice when it is unticked and ticked again', async () => {
+    const list = makeList(null);
+    const { service } = makeService(list);
+
+    await service.updateItemByIndex('u1', 0, { status: PURCHASED } as any); // Eggs
+    await service.updateItemByIndex('u1', 0, { status: PENDING } as any);
+    await service.updateItemByIndex('u1', 0, { status: PURCHASED } as any);
+
+    expect(list.kitchenQueue.map(e => e.ingredientName)).toEqual(['Eggs']);
+    expect(list.items[0].status).toBe(PURCHASED);
+  });
+
+  it('queues nothing when items are unticked', async () => {
+    const list = makeList(PURCHASED);
+    const { service } = makeService(list);
+
+    await service.batchUpdateItems('u1', [{ index: 0, status: PENDING }]);
+    expect(list.kitchenQueue).toEqual([]);
   });
 });

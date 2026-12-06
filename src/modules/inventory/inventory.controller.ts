@@ -36,6 +36,7 @@ import {
 } from './waste-types';
 import { InventoryService } from './inventory.service';
 import { InventoryAiService } from './inventory-ai.service';
+import { ShoppingListKitchenService } from './shopping-list-kitchen.service';
 import {
   KitchenScanUsageService,
 } from './kitchen-scan-usage.service';
@@ -73,6 +74,7 @@ export class InventoryController {
     private readonly inventoryAiService: InventoryAiService,
     private readonly kitchenScanUsage: KitchenScanUsageService,
     private readonly subscriptionService: SubscriptionService,
+    private readonly shoppingListKitchen: ShoppingListKitchenService,
   ) {}
 
 
@@ -103,6 +105,7 @@ export class InventoryController {
   async getInventoryGrouped(@Request() req) {
     const userId = req.user._id || req.user.userId;
     this.logger.log(`Fetching grouped inventory for user ${userId}`);
+    await this.shoppingListKitchen.addQueuedBeforeLoad(userId);
     return this.inventoryService.getInventoryGroupedByStorage(userId);
   }
 
@@ -523,7 +526,7 @@ export class InventoryController {
   @ApiOperation({
     summary: 'Add shopping-list items into inventory',
     description:
-      'Takes checked-off shopping-list lines, AI-parses them into inventory items (quantities, units, expiry), enforces quota, and persists with source SHOPPING_LIST.',
+      'Adds the items the user has ticked off on their shopping lists (queued by the server when ticked; the body is kept for older apps and ignored). AI-parses them into inventory items, enforces quota, and persists with source SHOPPING_LIST. Items not added here are retried before My Kitchen loads and every 10 minutes.',
   })
   @ApiQuery({ name: 'country', required: false, description: 'ISO country code for ingredient matching.' })
   @ApiBody({
@@ -549,34 +552,14 @@ export class InventoryController {
   @ApiCreatedResponse({ description: 'Items added with quota info.' })
   async addFromShoppingList(
     @Request() req,
-    @Body() dto: { items: { name: string; quantity?: string; unit?: string; ingredientId?: string }[] },
+    // Apps still send the ticked lines, but the server queued those items when
+    // they were ticked (ShoppingListService), so the queue is the record.
+    @Body() _dto: { items: { name: string; quantity?: string; unit?: string; ingredientId?: string }[] },
     @Query('country') country?: string,
   ) {
     const userId = req.user._id || req.user.userId;
-
-    this.logger.log(
-      `Adding ${dto.items.length} shopping-list items to inventory for user ${userId} via AI`,
-    );
-
-    const parsedItems = await this.inventoryAiService.parseShoppingLines(dto.items ?? [], country, userId);
-    const current = await this.inventoryService.countActiveItems(userId);
-    const quota = await this.subscriptionService.enforceLiveLimit(
-      userId,
-      'ingredients',
-      current,
-      parsedItems.length,
-    );
-
-    const itemsWithSource = {
-      items: parsedItems.map((parsed) => ({
-        ...parsed,
-        expiresAt: new Date(Date.now() + parsed.expiryDays * 24 * 60 * 60 * 1000).toISOString(),
-        source: InventoryItemSource.SHOPPING_LIST,
-      })),
-    };
-
-    const items = await this.inventoryService.addBatch(userId, itemsWithSource as any);
-    return { items, quota };
+    this.logger.log(`Adding ticked-off shopping-list items to My Kitchen for user ${userId}`);
+    return this.shoppingListKitchen.addQueued(userId, country);
   }
 
   @Post('consume')
