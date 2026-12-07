@@ -505,11 +505,20 @@ export class AuthService {
 
     const attempts = await this.redis.incrementResetAttempts(dto.email);
     if (attempts > 5) {
-      throw new BadRequestException('Too many attempts. Please request a new reset code.');
+      // The count runs for 15 minutes from the first try; a new code does not reset it.
+      throw new BadRequestException('Too many attempts. Please wait 15 minutes, then try again.');
     }
 
     const storedOtp = await this.redis.get<string>(`auth:reset-otp:${dto.email}`);
     if (!storedOtp) {
+      // The code works once. Tapping Reset again after it worked (5 Dec 2026)
+      // used to say "expired or invalid" though the password had changed.
+      const usedOtp = await this.redis.get<string>(`auth:reset-otp-used:${dto.email}`);
+      if (usedOtp && usedOtp === dto.otp) {
+        throw new BadRequestException(
+          'This code has already been used and your password has been changed. Please sign in with your new password.',
+        );
+      }
       throw new BadRequestException('OTP expired or invalid. Please request a new one.');
     }
 
@@ -529,6 +538,7 @@ export class AuthService {
 
     await Promise.all([
       this.redis.del(`auth:reset-otp:${dto.email}`),
+      this.redis.set(`auth:reset-otp-used:${dto.email}`, dto.otp, 15 * 60),
       this.redis.deleteResetAttempts(dto.email),
     ]);
 
