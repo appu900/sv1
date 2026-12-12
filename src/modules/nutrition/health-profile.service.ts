@@ -1103,7 +1103,7 @@ RULES:
 5. Water: 35ml per kg of body weight base, adjust for activity.
 6. Provide realistic timeline for weight goals (0.3-0.7 kg/week loss is safe).
 7. All values should be realistic and evidence-based.
-8. In the rationale, quote the calorie target and the figures it was built from exactly as given.
+8. In the rationale, quote the calorie target and the figures it was built from exactly as given. Describe the protein, carbs and fat split in words only (for example "higher protein, moderate carbs"); do not quote gram or percentage figures for them, because the final gram figures are shown beside your explanation.
 
 Respond ONLY with valid JSON, no markdown.`,
         },
