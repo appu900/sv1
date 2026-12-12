@@ -35,6 +35,7 @@ import {
   IngredientNameIndex,
 } from '../ingredients/ingredient-image-match';
 import { ingredientImageFor, leftoverRecipeName } from './item-images';
+import { adviceFor, leftoverUseBy, LEFTOVER_TWIN_WINDOW_MS } from './leftover-dates';
 import { AddInventoryItemDto } from './dto/add-inventory-item.dto';
 import { BatchAddInventoryItemsDto } from './dto/batch-add-inventory-items.dto';
 import { UpdateInventoryItemDto } from './dto/update-inventory-item.dto';
@@ -213,6 +214,15 @@ export class InventoryService {
     userId: string,
     dto: AddInventoryItemDto,
   ): Promise<UserInventoryItemDocument> {
+    const leftoverTitle = leftoverRecipeName(dto.name ?? '');
+    if (leftoverTitle) {
+      const twin = await this.updateLeftoverTwin(userId, dto);
+      if (twin) return twin;
+      if (!dto.expiresAt) {
+        dto = { ...dto, expiresAt: (await this.leftoverUseByDate(leftoverTitle, dto.storageLocation)).toISOString() };
+      }
+    }
+
     let enrichedData: any = { ...dto };
     if (dto.ingredientId && Types.ObjectId.isValid(dto.ingredientId)) {
       const ingredient = await this.ingredientModel
@@ -256,6 +266,52 @@ export class InventoryService {
     );
 
     return item;
+  }
+
+  /**
+   * App builds before 19 Nov 2026 save a leftover twice within seconds (first
+   * with no date, then with one). The second save updates the first instead
+   * of adding a duplicate.
+   */
+  private async updateLeftoverTwin(
+    userId: string,
+    dto: AddInventoryItemDto,
+  ): Promise<UserInventoryItemDocument | null> {
+    const twin = await this.inventoryModel
+      .findOne({
+        userId: new Types.ObjectId(userId),
+        name: dto.name,
+        isDiscarded: { $ne: true },
+        createdAt: { $gte: new Date(Date.now() - LEFTOVER_TWIN_WINDOW_MS) },
+      })
+      .sort({ createdAt: -1 })
+      .exec();
+    if (!twin) return null;
+
+    if (dto.storageLocation) twin.storageLocation = dto.storageLocation as StorageLocation;
+    if (dto.expiresAt) twin.expiresAt = new Date(dto.expiresAt);
+    await twin.save();
+    try {
+      await this.invalidateCache(userId);
+    } catch (e) {
+      this.logger.warn(`Cache invalidation failed after leftover update: ${(e as Error).message}`);
+    }
+    return twin;
+  }
+
+  /** A leftover's use-by date from its recipe's storage advice, else by where it is stored. */
+  private async leftoverUseByDate(recipeTitle: string, storageLocation?: string): Promise<Date> {
+    let recipe: { fridgeKeepTime?: string; freezeKeepTime?: string } | null = null;
+    try {
+      recipe = (await this.recipeModel
+        .findOne({ title: recipeTitle }, 'fridgeKeepTime freezeKeepTime')
+        .collation({ locale: 'en', strength: 2 })
+        .lean()
+        .exec()) as any;
+    } catch (e) {
+      this.logger.warn(`Leftover advice lookup failed for "${recipeTitle}": ${(e as Error).message}`);
+    }
+    return leftoverUseBy(storageLocation, adviceFor(storageLocation, recipe), new Date());
   }
 
   async addBatch(
