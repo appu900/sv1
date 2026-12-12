@@ -12,9 +12,10 @@ export class AddShoppingListItemDto {
   @IsNotEmpty()
   ingredientName?: string;
 
+  /** Optional: "milk" is enough to put on a list (client deck, 8 Dec 2026). */
   @IsString()
-  @IsNotEmpty()
-  quantity: string;
+  @IsOptional()
+  quantity?: string;
 
   @IsString()
   @IsOptional()
