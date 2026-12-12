@@ -13,7 +13,7 @@ import {
   WasteType,
 } from '../../database/schemas/user-inventory.schema';
 import { normaliseWasteType } from './waste-types';
-import { withoutExcluded } from './suggestion-filters';
+import { withoutExcluded, withoutPastDate } from './suggestion-filters';
 import { Recipe, RecipeDocument } from '../../database/schemas/recipe.schema';
 import { RedisService } from '../../redis/redis.service';
 import { AIInteractionService } from '../ai-interaction/ai-interaction.service';
@@ -594,6 +594,7 @@ Return JSON EXACTLY in this shape:
     limit = 10,
     filterIngredientId?: string,
     excludeIngredientIds: readonly string[] = [],
+    includeIngredientIds: readonly string[] = [],
   ): Promise<{
     suggestions: MealSuggestion[];
     inventoryNames: string[];
@@ -608,7 +609,10 @@ Return JSON EXACTLY in this shape:
       })
       .lean()
       .exec();
-    const inventoryItems = withoutExcluded(kitchenItems, excludeIngredientIds);
+    const inventoryItems = withoutPastDate(
+      withoutExcluded(kitchenItems, excludeIngredientIds),
+      includeIngredientIds,
+    );
 
     if (inventoryItems.length === 0) {
       return {
@@ -784,6 +788,7 @@ Return JSON EXACTLY in this shape:
     limit = 10,
     filterIngredientId?: string,
     excludeIngredientIds: readonly string[] = [],
+    includeIngredientIds: readonly string[] = [],
   ): Promise<MealSuggestion[]> {
     const parsedLimit = Number(limit);
     const resolvedLimit =
@@ -791,7 +796,9 @@ Return JSON EXACTLY in this shape:
         ? Math.floor(parsedLimit)
         : 10;
     const excludedKey = excludeIngredientIds.length ? excludeIngredientIds.join('.') : 'none';
-    const cacheKey = `${this.CACHE_PREFIX}:suggestions:quick:${userId}:country:${country ?? 'all'}:limit:${resolvedLimit}:ing:${filterIngredientId ?? 'all'}:ex:${excludedKey}`;
+    const includedKey = includeIngredientIds.length ? includeIngredientIds.join('.') : 'none';
+    // "v2": results now leave out food past its date.
+    const cacheKey = `${this.CACHE_PREFIX}:suggestions:quick:${userId}:v2:country:${country ?? 'all'}:limit:${resolvedLimit}:ing:${filterIngredientId ?? 'all'}:ex:${excludedKey}:in:${includedKey}`;
 
     try {
       const cached = await this.redisService.get(cacheKey);
@@ -809,6 +816,7 @@ Return JSON EXACTLY in this shape:
       resolvedLimit,
       filterIngredientId,
       excludeIngredientIds,
+      includeIngredientIds,
     );
  
     try {
@@ -1224,7 +1232,13 @@ Respond in JSON only: { "wasteType": "...", "confidence": 0.95, "disposalTip": "
             },
           });
         }
-        return JSON.parse(cached);
+        // The estimate is cached for a week, so work the date out from today
+        // each time: a cached date was up to 7 days stale.
+        const hit = typeof cached === 'string' ? JSON.parse(cached) : cached;
+        return {
+          ...hit,
+          useByDate: new Date(Date.now() + hit.shelfLifeDays * 24 * 60 * 60 * 1000).toISOString(),
+        };
       }
     } catch {}
 

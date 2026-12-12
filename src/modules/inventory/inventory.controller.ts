@@ -167,6 +167,11 @@ export class InventoryController {
     required: false,
     description: 'Comma-separated ingredient ids to leave out of the match (removed chips on "What can I cook?").',
   })
+  @ApiQuery({
+    name: 'includeIngredientIds',
+    required: false,
+    description: 'Comma-separated ingredient ids to keep although the food is past its date (the person checked it). Past-date food is otherwise left out.',
+  })
   @ApiOkResponse({ description: 'Quick meal suggestions.' })
   async getMealSuggestionsQuick(
     @Request() req,
@@ -174,6 +179,7 @@ export class InventoryController {
     @Query('limit') limit?: number,
     @Query('ingredientId') ingredientId?: string,
     @Query('excludeIngredientIds') excludeIngredientIds?: string,
+    @Query('includeIngredientIds') includeIngredientIds?: string,
   ) {
     const userId = req.user._id || req.user.userId;
     this.logger.log(
@@ -187,6 +193,7 @@ export class InventoryController {
       limit || 10,
       ingredientId,
       parseExcludeIds(excludeIngredientIds),
+      parseExcludeIds(includeIngredientIds),
     );
   }
 

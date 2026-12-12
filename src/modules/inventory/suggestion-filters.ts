@@ -32,3 +32,27 @@ export function withoutExcluded<T extends { ingredientId?: unknown }>(items: T[]
     return !skip.has(id);
   });
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Kitchen items still worth cooking with: food past its date is left out
+ * (client deck, 8 Dec 2026: eggs 26 days past were suggested) unless the
+ * person checked it and asked for that ingredient back. A day's grace covers
+ * time zones, so nothing an app still shows as "expires today" is dropped;
+ * the app leaves out its own past-date food by local date.
+ */
+export function withoutPastDate<T extends { ingredientId?: unknown; expiresAt?: Date | string | null }>(
+  items: T[],
+  includeIngredientIds: readonly string[] = [],
+  now: Date = new Date(),
+): T[] {
+  const keep = new Set(includeIngredientIds);
+  const cutoff = now.getTime() - DAY_MS;
+  return items.filter(item => {
+    if (!item.expiresAt) return true;
+    const at = new Date(item.expiresAt).getTime();
+    if (!Number.isFinite(at) || at >= cutoff) return true;
+    return keep.has(item.ingredientId ? String(item.ingredientId).toLowerCase() : '');
+  });
+}
