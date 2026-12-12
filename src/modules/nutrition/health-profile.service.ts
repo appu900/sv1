@@ -22,6 +22,7 @@ import { CreateHealthProfileDto, UpdateHealthProfileDto, UpdateDailyTargetsDto, 
 import { User, UserDocument } from '../../database/schemas/user.auth.schema';
 import { resolveTimezone, localDateISO, localMonthISO } from '../../common/utils/timezone.util';
 import { getCuisineContext } from '../../common/utils/country-cuisine.util';
+import { CalorieTarget, calorieTarget, fitMacrosToCalories } from './calorie-target';
 
 interface AiGoalResponse {
   kcal: number;
@@ -1041,7 +1042,7 @@ Return a JSON array of 3-5 recommendation strings.`,
   ): Promise<{ targets: NutritionTargets; rationale: string }> {
     if (this.openai) {
       try {
-        return await this.generateTargetsWithAI(dto);
+        return await this.generateTargetsWithAI(dto, this.caloriesFor(dto));
       } catch (err) {
         this.logger.error('AI target generation failed, falling back to formula', err);
       }
@@ -1049,8 +1050,26 @@ Return a JSON array of 3-5 recommendation strings.`,
     return this.generateTargetsWithFormula(dto);
   }
 
+  /** The calorie target for a profile; see calorie-target.ts for the formula. */
+  private caloriesFor(dto: CreateHealthProfileDto): CalorieTarget {
+    return calorieTarget({
+      gender: dto.gender,
+      age: dto.age,
+      heightCm: dto.height.cm,
+      weightKg: dto.weight.kg,
+      activityLevel: dto.activityLevel,
+      goal: dto.goal,
+    });
+  }
+
+  /**
+   * The AI suggests the protein / carbs / fat / fibre / water split and writes
+   * the explanation. The calorie figure is not its to choose: it is worked out
+   * by the formula and handed to it, so activity level is always counted.
+   */
   private async generateTargetsWithAI(
     dto: CreateHealthProfileDto,
+    calories: CalorieTarget,
   ): Promise<{ targets: NutritionTargets; rationale: string }> {
     const conditionsText =
       dto.healthCondition?.conditions?.length
@@ -1074,17 +1093,17 @@ Return a JSON array of 3-5 recommendation strings.`,
         {
           role: 'system',
           content: `You are a certified nutritionist AI for Saveful, a global health & food tracking app.
-Given a user's health profile, calculate precise daily nutrition targets.
+Given a user's health profile and their daily calorie target, set the rest of their daily nutrition targets.
 
 RULES:
-1. Use Mifflin-St Jeor equation for BMR, then apply activity factor.
-2. For weight loss: Create a safe deficit (500-750 kcal/day max), never below 1200 for women or 1500 for men.
-3. For weight gain: Create a surplus of 300-500 kcal/day.
-4. For health conditions: Adjust macros appropriately (e.g., diabetes = lower carbs, kidney disease = lower protein).
-5. Account for body type: ectomorphs need more carbs, endomorphs need moderate carbs.
-6. Water: 35ml per kg of body weight base, adjust for activity.
-7. Provide realistic timeline for weight goals (0.3-0.7 kg/week loss is safe).
-8. All values should be realistic and evidence-based.
+1. The daily calorie target is already calculated and is given below. Use it exactly. Do not recalculate or change it.
+2. Split that calorie target into protein, carbs and fat (4 kcal per gram of protein and carbs, 9 per gram of fat). The split must add up to the calorie target.
+3. For health conditions: Adjust macros appropriately (e.g., diabetes = lower carbs, kidney disease = lower protein).
+4. Account for body type: ectomorphs need more carbs, endomorphs need moderate carbs.
+5. Water: 35ml per kg of body weight base, adjust for activity.
+6. Provide realistic timeline for weight goals (0.3-0.7 kg/week loss is safe).
+7. All values should be realistic and evidence-based.
+8. In the rationale, quote the calorie target and the figures it was built from exactly as given.
 
 Respond ONLY with valid JSON, no markdown.`,
         },
@@ -1101,9 +1120,14 @@ Respond ONLY with valid JSON, no markdown.`,
 - ${conditionsText}
 ${doctorText ? `- ${doctorText}` : ''}
 
+Daily calorie target (fixed): ${calories.kcal} kcal
+- Resting needs (Mifflin-St Jeor): ${Math.round(calories.restingKcal)} kcal
+- Activity factor for ${calories.activityLevel}: ${calories.activityFactor}, so maintenance is ${Math.round(calories.maintenanceKcal)} kcal
+- Goal adjustment: ${calories.adjustmentKcal} kcal${calories.floorApplied ? ' (then raised to the safe minimum)' : ''}
+
 Return JSON:
 {
-  "kcal": 1800,
+  "kcal": ${calories.kcal},
   "protein_g": 90,
   "carbs_g": 200,
   "fat_g": 60,
@@ -1130,11 +1154,17 @@ Return JSON:
 
     const parsed: AiGoalResponse = JSON.parse(clean);
 
+    // Whatever calorie figure came back, the formula's is the one used, and
+    // the split is brought into step with it.
+    const macros = fitMacrosToCalories(
+      { protein_g: parsed.protein_g, carbs_g: parsed.carbs_g, fat_g: parsed.fat_g },
+      calories.kcal,
+    );
     const targets: NutritionTargets = {
-      kcal: clamp(parsed.kcal, 1000, 5000),
-      protein_g: clamp(parsed.protein_g, 30, 400),
-      carbs_g: clamp(parsed.carbs_g, 50, 600),
-      fat_g: clamp(parsed.fat_g, 20, 250),
+      kcal: calories.kcal,
+      protein_g: clamp(macros.protein_g, 30, 400),
+      carbs_g: clamp(macros.carbs_g, 50, 600),
+      fat_g: clamp(macros.fat_g, 20, 250),
       fiber_g: clamp(parsed.fiber_g, 15, 80),
       water_ml: clamp(parsed.water_ml, 1000, 6000),
     };
@@ -1149,41 +1179,10 @@ Return JSON:
     dto: CreateHealthProfileDto,
   ): { targets: NutritionTargets; rationale: string } {
     const weight = dto.weight.kg;
-    const height = dto.height.cm;
-    const age = dto.age;
-
-    let bmr: number;
-    if (dto.gender === Gender.MALE) {
-      bmr = 10 * weight + 6.25 * height - 5 * age + 5;
-    } else if (dto.gender === Gender.FEMALE) {
-      bmr = 10 * weight + 6.25 * height - 5 * age - 161;
-    } else {
-      // Gender.OTHER: average of male and female Mifflin-St Jeor formulas
-      const maleBmr = 10 * weight + 6.25 * height - 5 * age + 5;
-      const femaleBmr = 10 * weight + 6.25 * height - 5 * age - 161;
-      bmr = (maleBmr + femaleBmr) / 2;
-    }
-
-    const activityMultipliers: Record<ActivityLevel, number> = {
-      [ActivityLevel.SEDENTARY]: 1.2,
-      [ActivityLevel.LIGHT]: 1.375,
-      [ActivityLevel.MODERATE]: 1.55,
-      [ActivityLevel.ACTIVE]: 1.725,
-      [ActivityLevel.VERY_ACTIVE]: 1.9,
-    };
-    const activity = dto.activityLevel ?? ActivityLevel.MODERATE;
-    let tdee = bmr * activityMultipliers[activity];
-
-    let weeklyChangeKg = 0;
-    if (dto.goal === GoalType.LOSE_WEIGHT) {
-      tdee -= 500; 
-      weeklyChangeKg = -0.45;
-      const minKcal = dto.gender === Gender.MALE ? 1500 : 1200;
-      tdee = Math.max(tdee, minKcal);
-    } else if (dto.goal === GoalType.GAIN_WEIGHT) {
-      tdee += 400;
-      weeklyChangeKg = 0.35;
-    }
+    const calories = this.caloriesFor(dto);
+    const bmr = calories.restingKcal;
+    const activity = calories.activityLevel;
+    const kcal = calories.kcal;
 
     let carbPct: number, fatPct: number, proteinPct: number;
     switch (dto.bodyType) {
@@ -1215,7 +1214,6 @@ Return JSON:
       fatPct /= pctSum;
     }
 
-    const kcal = Math.round(tdee);
     const protein_g = Math.round((kcal * proteinPct) / 4);
     const carbs_g = Math.round((kcal * carbPct) / 4);
     const fat_g = Math.round((kcal * fatPct) / 9);
@@ -1231,7 +1229,7 @@ Return JSON:
       water_ml: clamp(water_ml, 1500, 5000),
     };
 
-    const rationale = `Calculated using Mifflin-St Jeor equation. Your BMR is ~${Math.round(bmr)} kcal. With ${activity} activity, your TDEE is ~${Math.round(bmr * activityMultipliers[activity])} kcal. ${dto.goal === GoalType.LOSE_WEIGHT ? 'A 500 kcal deficit has been applied for safe weight loss.' : dto.goal === GoalType.GAIN_WEIGHT ? 'A 400 kcal surplus has been applied for gradual weight gain.' : 'Targets are set to maintain your current weight.'}`;
+    const rationale = `Calculated using Mifflin-St Jeor equation. Your BMR is ~${Math.round(bmr)} kcal. With ${activity} activity, your TDEE is ~${Math.round(calories.maintenanceKcal)} kcal. ${dto.goal === GoalType.LOSE_WEIGHT ? 'A 500 kcal deficit has been applied for safe weight loss.' : dto.goal === GoalType.GAIN_WEIGHT ? 'A 400 kcal surplus has been applied for gradual weight gain.' : 'Targets are set to maintain your current weight.'}`;
 
     return { targets, rationale };
   }
