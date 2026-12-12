@@ -182,10 +182,12 @@ export class ChefsController {
   }
 
   @Get('community-impact')
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiOptionalJwt()
   @ApiOperation({
     summary: 'Community impact snapshot',
     description:
-      'Public aggregate of chef-community impact (meals cooked, money saved, food saved) plus awards for the requested period. No auth required. `period` defaults to `month` when omitted or invalid.',
+      'Public aggregate of chef-community impact (meals cooked, money saved, food saved) plus awards for the requested period. No auth required; an optional JWT marks which award chefs the person has favourited. `period` defaults to `month` when omitted or invalid.',
   })
   @ApiQuery({
     name: 'period',
@@ -194,12 +196,15 @@ export class ChefsController {
     description: 'Aggregation window. Defaults to month.',
   })
   @ApiOkResponse({ description: 'Community impact totals and awards for the period.' })
-  getCommunityImpact(@Query('period') period?: 'month' | 'year' | 'all') {
+  getCommunityImpact(
+    @GetUser() user: any,
+    @Query('period') period?: 'month' | 'year' | 'all',
+  ) {
     const p =
       period === 'year' || period === 'all' || period === 'month'
         ? period
         : 'month';
-    return this.chefService.getCommunityImpact(p);
+    return this.chefService.getCommunityImpact(p, user?.userId);
   }
 
   @Get('cuisines')

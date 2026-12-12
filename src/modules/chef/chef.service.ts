@@ -30,6 +30,7 @@ import { RedisService } from '../../redis/redis.service';
 import { normalizeCountry } from '../../utils/countries.util';
 import { DataVersionService } from '../data-version/data-version.service';
 import { ChefFavouriteService } from './chef-favourite.service';
+import { withFavouriteFlags } from './award-favourites';
 import {
   CHEF_CACHE_KEYS,
   CHEF_CACHE_TTL,
@@ -859,10 +860,16 @@ export class ChefService {
     return page;
   }
 
-  async getCommunityImpact(period: 'month' | 'year' | 'all' = 'month') {
-    const [community, awards] = await Promise.all([
+  async getCommunityImpact(
+    period: 'month' | 'year' | 'all' = 'month',
+    userId?: string | null,
+  ) {
+    const [community, awards, favouriteIds] = await Promise.all([
       this.getSnapshot(CHEF_SNAPSHOT_KEYS.community(period)),
       this.getSnapshot(CHEF_SNAPSHOT_KEYS.awards(period)),
+      userId
+        ? this.favouriteService.getFavouriteIds(userId)
+        : Promise.resolve(new Set<string>()),
     ]);
 
     return {
@@ -874,7 +881,11 @@ export class ChefService {
         foodSavedInGrams: 0,
         co2SavedInGrams: 0,
       },
-      awards: await this.filterPublishedAwards(awards),
+      // The awards are shared by everyone; the favourite flags are this person's.
+      awards: withFavouriteFlags(
+        await this.filterPublishedAwards(awards),
+        favouriteIds,
+      ),
     };
   }
 
