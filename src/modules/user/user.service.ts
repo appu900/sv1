@@ -28,6 +28,7 @@ import {
   parseSaviIncrements,
   SaviVisitCounts,
 } from './savi-visits';
+import { eraseUserData } from './user-data-erase';
 
 @Injectable()
 export class UserService {
@@ -253,12 +254,18 @@ export class UserService {
     if (!Types.ObjectId.isValid(userId)) {
       throw new BadRequestException('Invalid userId');
     }
-    const result = await this.userModel.findByIdAndDelete(
-      new Types.ObjectId(userId),
-    );
-    if (!result) {
+    const _id = new Types.ObjectId(userId);
+    const user = await this.userModel.findById(_id).select('email').lean();
+    if (!user) {
       throw new NotFoundException('User not found');
     }
+    // Their data first, then the account: if the erase fails the account is
+    // still there to try again, rather than data left with no owner.
+    const removed = await eraseUserData(this.userModel.db as any, userId, (user as any).email);
+    await this.userModel.deleteOne({ _id });
+    this.logger.log(
+      `Deleted user ${userId} and their data: ${Object.entries(removed).map(([name, n]) => `${name} ${n}`).join(', ') || 'no other records'}`,
+    );
   }
 
   async updateEmailMarketing(userId: string, isUserSubscribed: boolean): Promise<{ ok: boolean }> {

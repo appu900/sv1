@@ -27,6 +27,7 @@ import { CreateChefDto } from './dto/create-chef.dto';
 import * as bcrypt from 'bcrypt';
 import { ChefProfileService } from '../chef/chef-profile.service';
 import { ChefService } from '../chef/chef.service';
+import { eraseUserData } from '../user/user-data-erase';
 
 @Injectable()
 export class AdminService {
@@ -418,6 +419,8 @@ export class AdminService {
       throw new NotFoundException('User not found');
     }
 
+    // Their data goes with the account (see user-data-erase.ts).
+    await eraseUserData(this.userModel.db as any, id, user.email);
     await this.userModel.deleteOne({ _id: new Types.ObjectId(id) });
 
     return {
