@@ -7,7 +7,7 @@ import {
   IsBoolean,
   Min,
 } from 'class-validator';
-import { StorageLocation } from '../../../database/schemas/user-inventory.schema';
+import { ExpiryBasis, StorageLocation } from '../../../database/schemas/user-inventory.schema';
 
 export class UpdateInventoryItemDto {
   @IsString()
@@ -30,6 +30,11 @@ export class UpdateInventoryItemDto {
   @IsDateString()
   @IsOptional()
   expiresAt?: string;
+
+  /** "entered" (set by the person or printed on the pack) or "estimated" (worked out by Savi). */
+  @IsEnum(ExpiryBasis)
+  @IsOptional()
+  expiryBasis?: ExpiryBasis;
 
   @IsBoolean()
   @IsOptional()

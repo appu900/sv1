@@ -11,6 +11,7 @@ import {
   UserInventoryItemDocument,
   StorageLocation,
   FreshnessStatus,
+  ExpiryBasis,
   InventoryItemSource,
   WasteType,
   DiscardReason,
@@ -36,6 +37,7 @@ import {
 } from '../ingredients/ingredient-image-match';
 import { ingredientImageFor, leftoverRecipeName } from './item-images';
 import { adviceFor, leftoverUseBy, LEFTOVER_TWIN_WINDOW_MS } from './leftover-dates';
+import { dateWasChanged, defaultExpiryBasis } from './expiry-basis';
 import { AddInventoryItemDto } from './dto/add-inventory-item.dto';
 import { BatchAddInventoryItemsDto } from './dto/batch-add-inventory-items.dto';
 import { UpdateInventoryItemDto } from './dto/update-inventory-item.dto';
@@ -215,10 +217,12 @@ export class InventoryService {
     dto: AddInventoryItemDto,
   ): Promise<UserInventoryItemDocument> {
     const leftoverTitle = leftoverRecipeName(dto.name ?? '');
+    let serverDatedLeftover = false;
     if (leftoverTitle) {
       const twin = await this.updateLeftoverTwin(userId, dto);
       if (twin) return twin;
       if (!dto.expiresAt) {
+        serverDatedLeftover = true;
         dto = { ...dto, expiresAt: (await this.leftoverUseByDate(leftoverTitle, dto.storageLocation)).toISOString() };
       }
     }
@@ -246,6 +250,11 @@ export class InventoryService {
         ? new Types.ObjectId(enrichedData.categoryId)
         : undefined,
       expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : undefined,
+      expiryBasis: dto.expiresAt
+        ? serverDatedLeftover
+          ? ExpiryBasis.ESTIMATED
+          : dto.expiryBasis ?? defaultExpiryBasis(dto.source)
+        : undefined,
       addedAt: new Date(),
       source: dto.source || InventoryItemSource.MANUAL,
       countries: dto.country ? [dto.country] : [],
@@ -337,17 +346,30 @@ export class InventoryService {
       throw new BadRequestException('Invalid item ID');
     }
 
+    const filter = {
+      _id: new Types.ObjectId(itemId),
+      userId: new Types.ObjectId(userId),
+      isDiscarded: false,
+    };
+
+    // A date the person moved is theirs from then on ("entered"). Apps that
+    // know say so; for the rest, compare with the stored date.
+    let expiryBasis = dto.expiryBasis;
+    if (dto.expiresAt && !expiryBasis) {
+      const current = await this.inventoryModel.findOne(filter).select('expiresAt').lean().exec();
+      if (current && dateWasChanged(current.expiresAt, dto.expiresAt)) {
+        expiryBasis = ExpiryBasis.ENTERED;
+      }
+    }
+
     const item = await this.inventoryModel
       .findOneAndUpdate(
-        {
-          _id: new Types.ObjectId(itemId),
-          userId: new Types.ObjectId(userId),
-          isDiscarded: false,
-        },
+        filter,
         {
           $set: {
             ...dto,
             expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : undefined,
+            expiryBasis,
           },
         },
         { new: true },

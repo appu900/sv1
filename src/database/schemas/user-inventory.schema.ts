@@ -36,6 +36,16 @@ export enum DiscardReason {
   CONSUMED = 'consumed',
 }
 
+/**
+ * Where an item's date came from. "entered": the person set it, or it was
+ * printed on the pack (a use-by date). "estimated": Savi worked it out, so
+ * past that date the food may still be fine ("Check me", not "Expired").
+ */
+export enum ExpiryBasis {
+  ENTERED = 'entered',
+  ESTIMATED = 'estimated',
+}
+
 export enum InventoryItemSource {
   MANUAL = 'manual',
   VOICE = 'voice',
@@ -78,6 +88,9 @@ export class UserInventoryItem {
 
   @Prop({ type: Date })
   expiresAt?: Date;
+
+  @Prop({ type: String, enum: Object.values(ExpiryBasis) })
+  expiryBasis?: ExpiryBasis;
 
   @Prop({ type: Date, default: Date.now })
   addedAt: Date;

@@ -10,6 +10,7 @@ import {
   Min,
 } from 'class-validator';
 import {
+  ExpiryBasis,
   StorageLocation,
   InventoryItemSource,
 } from '../../../database/schemas/user-inventory.schema';
@@ -38,6 +39,11 @@ export class AddInventoryItemDto {
   @IsDateString()
   @IsOptional()
   expiresAt?: string;
+
+  /** "entered" (set by the person or printed on the pack) or "estimated" (worked out by Savi). */
+  @IsEnum(ExpiryBasis)
+  @IsOptional()
+  expiryBasis?: ExpiryBasis;
 
   @IsEnum(InventoryItemSource)
   @IsOptional()

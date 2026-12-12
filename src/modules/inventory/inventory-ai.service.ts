@@ -9,6 +9,7 @@ import {
 import {
   UserInventoryItem,
   UserInventoryItemDocument,
+  ExpiryBasis,
   StorageLocation,
   WasteType,
 } from '../../database/schemas/user-inventory.schema';
@@ -39,6 +40,7 @@ export interface ParsedVoiceItem {
   storageLocation: StorageLocation;
   expiryDays: number;
   expiresAt?: string;
+  expiryBasis?: ExpiryBasis;
   confidence: number; 
 }
 
@@ -114,9 +116,14 @@ export class InventoryAiService {
   ): Promise<ParsedVoiceItem[]> {
     this.logger.log(`Parsing voice transcript: "${transcript}"`);
 
+    // Accounts store a code ("AU"); ingredients are tagged with the name
+    // ("Australia"). Matching the raw value found no ingredients at all, so
+    // nothing said or ticked was linked to one (and "Tell Savi" answered
+    // "I didn't catch any ingredients").
     const ingredientFilter: any = {};
-    if (country) {
-      ingredientFilter.countries = { $in: [country] };
+    const countryName = normalizeCountry(country);
+    if (countryName) {
+      ingredientFilter.countries = { $in: [countryName] };
     }
     const ingredients = await this.ingredientModel
       .find(ingredientFilter)
@@ -313,7 +320,8 @@ Return JSON:
     );
 
     const ingredientFilter: any = {};
-    if (country) ingredientFilter.countries = { $in: [country] };
+    const countryName = normalizeCountry(country);
+    if (countryName) ingredientFilter.countries = { $in: [countryName] };
     const ingredients = await this.ingredientModel
       .find(ingredientFilter)
       .select('name aliases isPantryItem categoryId')
@@ -503,6 +511,8 @@ Return JSON EXACTLY in this shape:
           storageLocation: storage,
           expiryDays,
           expiresAt: explicitExpiryDate?.toISOString(),
+          // A date printed on the pack is a real use-by date; the rest are estimates.
+          expiryBasis: explicitExpiryDate ? ExpiryBasis.ENTERED : ExpiryBasis.ESTIMATED,
           confidence: Math.max(
             0,
             Math.min(1, Number(item?.confidence) || 0.5),
