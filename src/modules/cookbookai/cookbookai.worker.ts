@@ -22,6 +22,30 @@ export class CookbookaiWorker extends WorkerHost {
     super();
   }
 
+  /**
+   * Tells the person by push when they can be reached. People who have not
+   * allowed notifications have no device token and the send throws for them;
+   * that must never fail the job. It used to: the finished recipe was marked
+   * as failed, the person was told the servers were busy, and the retry paid
+   * for a second AI run that ended the same way.
+   */
+  private async notify(
+    job: Job<CookbookaiJobData>,
+    userId: string,
+    title: string,
+    body: string,
+    data?: Record<string, string>,
+    deepLink?: string,
+  ): Promise<void> {
+    try {
+      await this.notificationService.sendToUser(userId, title, body, data, deepLink);
+    } catch (err: any) {
+      this.logger.warn(
+        `[job=${job.id}] Notification not sent to user=${userId}: ${err?.message}`,
+      );
+    }
+  }
+
   async process(job: Job<CookbookaiJobData>): Promise<void> {
     const { type, userId, message, recipeId, ingredients, preference, country } = job.data;
 
@@ -47,7 +71,8 @@ export class CookbookaiWorker extends WorkerHost {
           await this.cookbookaiService.setRecipeStatus(recipeId, userId, 'rejected');
         }
 
-        await this.notificationService.sendToUser(
+        await this.notify(
+          job,
           userId,
           'Our servers are busy',
           'We couldn\'t complete your recipe right now. Your generation slot has been restored — please try again in a few minutes.',
@@ -72,7 +97,8 @@ export class CookbookaiWorker extends WorkerHost {
           await this.cookbookaiService.setRecipeStatus(recipeId, userId, 'rejected');
         }
 
-        await this.notificationService.sendToUser(
+        await this.notify(
+          job,
           userId,
           'Our servers are busy',
           'We couldn\'t save your recipe right now. Your generation slot has been restored — please try again in a few minutes.',
@@ -91,7 +117,8 @@ export class CookbookaiWorker extends WorkerHost {
         `[job=${job.id}] Recipe created: id=${savedRecipeId}, title="${recipeTitle}"`,
       );
 
-      await this.notificationService.sendToUser(
+      await this.notify(
+        job,
         userId,
         '🍳 Recipe Ready!',
         `"${recipeTitle}" has been added to your cookbook. Tap to view it!`,
@@ -118,7 +145,8 @@ export class CookbookaiWorker extends WorkerHost {
 
       // Best-effort notification on unexpected failure
       try {
-        await this.notificationService.sendToUser(
+        await this.notify(
+          job,
           userId,
           'Our servers are busy',
           'Our servers are a bit busy right now. Your generation slot has been restored — please try again in a few minutes.',
@@ -162,7 +190,8 @@ export class CookbookaiWorker extends WorkerHost {
           await this.cookbookaiService.setRecipeStatus(recipeId, userId, 'rejected');
         }
 
-        await this.notificationService.sendToUser(
+        await this.notify(
+          job,
           userId,
           'Our servers are busy',
           'We couldn\'t complete your recipe right now. Your generation slot has been restored — please try again in a few minutes.',
@@ -190,7 +219,8 @@ export class CookbookaiWorker extends WorkerHost {
           await this.cookbookaiService.setRecipeStatus(recipeId, userId, 'rejected');
         }
 
-        await this.notificationService.sendToUser(
+        await this.notify(
+          job,
           userId,
           'Our servers are busy',
           'We couldn\'t save your recipe right now. Your generation slot has been restored — please try again in a few minutes.',
@@ -208,7 +238,8 @@ export class CookbookaiWorker extends WorkerHost {
         `[job=${job.id}] AI recipe created: id=${savedRecipeId}, title="${recipeTitle}"`,
       );
 
-      await this.notificationService.sendToUser(
+      await this.notify(
+        job,
         userId,
         '🍳 AI Recipe Ready!',
         `"${recipeTitle}" has been generated from your ingredients and added to your cookbook!`,
@@ -230,7 +261,8 @@ export class CookbookaiWorker extends WorkerHost {
       }
 
       try {
-        await this.notificationService.sendToUser(
+        await this.notify(
+          job,
           userId,
           'Our servers are busy',
           'Our servers are a bit busy right now. Your generation slot has been restored — please try again in a few minutes.',
