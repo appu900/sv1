@@ -31,6 +31,7 @@ import { UserEventService } from '../user-events/user-event.service';
 import { UserEventType } from '../../database/schemas/user-event.schema';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { pickMealIndex, plainDayLabel, withPlainDayLabels } from './plan-meal-pick';
+import { localiseDays, localiseMeal } from './plan-wording';
 
 @Injectable()
 export class MealPlanService {
@@ -139,7 +140,7 @@ export class MealPlanService {
       userId: new Types.ObjectId(userId),
       title: aiResult.title,
       totalDays: aiResult.totalDays,
-      days: withPlainDayLabels(aiResult.days),
+      days: localiseDays(withPlainDayLabels(aiResult.days)),
       healthGoal: aiResult.healthGoal,
       country: (user as any).country ?? '',
       status: MealPlanStatus.CREATED,
@@ -205,8 +206,9 @@ export class MealPlanService {
       },
       userId,
     );
-    if (dto.mode === 'swap') day.meals[index] = meal;
-    else day.meals.push(meal);
+    const worded = localiseMeal(meal);
+    if (dto.mode === 'swap') day.meals[index] = worded;
+    else day.meals.push(worded);
     day.daySummary = (day.meals as any[]).reduce(
       (sum, m) => ({
         kcal: sum.kcal + (m.estimatedNutrition?.kcal ?? 0),
