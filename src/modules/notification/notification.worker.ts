@@ -36,6 +36,7 @@ import {
   MAX_BATCH_REQUEUE_DEPTH,
   DELIVERY_LOCK_TTL_SECONDS,
 } from './constants';
+import { notificationTopicOf, usersWithTopicOff } from './notification-topics';
 
 @Processor(NOTIFICATION_QUEUE_NAME, {
   concurrency: WORKER_CONCURRENCY,
@@ -719,6 +720,23 @@ export class NotificationWorker extends WorkerHost {
     const targetPlatform = (notif as any).targetPlatform;
     if (targetPlatform && targetPlatform !== 'all') {
       filter.platform = targetPlatform;
+    }
+
+    // People who switched this kind of push off in Settings are left out.
+    const topic = notificationTopicOf(notif as any);
+    if (topic) {
+      try {
+        const off = await usersWithTopicOff(this.tokenModel.db.collection('users') as any, topic);
+        if (off.length > 0) {
+          filter.$and = [{ userId: { $nin: off } }];
+        }
+      } catch (error) {
+        // A failed lookup must not stop the whole send.
+        this.logger.warn('Could not read notification switches; sending to everyone targeted', {
+          service: 'NotificationWorker',
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
 
     const tokens: TokenWithType[] = [];

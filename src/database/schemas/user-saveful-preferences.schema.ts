@@ -60,6 +60,13 @@ export class UserSavefulPreferences {
   @Prop({ enum: SAVEFUL_WEEKDAYS })
   weeklySurveyDay?: SavefulWeekday;
 
+  /**
+   * Push switches from Settings › Notifications. A missing switch is on;
+   * see modules/notification/notification-topics.ts.
+   */
+  @Prop({ type: Object })
+  notifications?: { useByReminders?: boolean; weeklyCheckIns?: boolean; tips?: boolean };
+
   @Prop()
   updatedAt?: Date;
 }

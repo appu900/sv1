@@ -2,6 +2,7 @@ import {
   ArrayUnique,
   IsArray,
   IsIn,
+  IsObject,
   IsOptional,
   IsString,
 } from 'class-validator';
@@ -38,4 +39,9 @@ export class SavefulPreferencesDto {
   @IsString()
   @IsIn(SAVEFUL_WEEKDAYS)
   weeklySurveyDay?: SavefulWeekday;
+
+  /** Push switches: `{ useByReminders?, weeklyCheckIns?, tips? }`, each true or false. */
+  @IsOptional()
+  @IsObject()
+  notifications?: { useByReminders?: boolean; weeklyCheckIns?: boolean; tips?: boolean };
 }

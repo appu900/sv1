@@ -12,6 +12,7 @@ import {
 } from '../../database/schemas/user-inventory.schema';
 import { NotificationService } from '../notification/notification.service';
 import { RedisService } from '../../redis/redis.service';
+import { NotificationTopic, usersWithTopicOff } from '../notification/notification-topics';
 
 const CRON_TIME_ZONE = 'Asia/Kolkata';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -41,6 +42,17 @@ export class InventoryExpiryCronService {
     private readonly notificationService: NotificationService,
     private readonly redis: RedisService,
   ) {}
+
+  /** Users who switched a kind of push off. A failed lookup skips nobody. */
+  private async usersWithTopicOff(topic: NotificationTopic): Promise<Set<string>> {
+    try {
+      const ids = await usersWithTopicOff(this.inventoryModel.db.collection('users') as any, topic);
+      return new Set(ids.map((id) => String(id)));
+    } catch (error: any) {
+      this.logger.warn(`Could not read notification switches (${topic}): ${error?.message}`);
+      return new Set();
+    }
+  }
 
   /**
    * The app runs on more than one instance, and `@Cron` fires on every one of them.
@@ -350,7 +362,11 @@ export class InventoryExpiryCronService {
       let sent = 0;
       let alreadySent = 0;
 
+      // People who switched use-by reminders off in Settings get none.
+      const useByOff = await this.usersWithTopicOff('useByReminders');
+
       for (const userId of Array.from(notifiedUserIds)) {
+        if (useByOff.has(userId)) continue;
         const expiring = expiringByUser.get(userId);
         const expiringCount = expiring?.count ?? 0;
         const expiredCount = expiredByUser.get(userId) ?? 0;
@@ -435,9 +451,12 @@ export class InventoryExpiryCronService {
         },
       ]);
 
+      const weeklyOff = await this.usersWithTopicOff('weeklyCheckIns');
+
       for (const userWaste of weeklyWaste) {
         const userId = userWaste._id.toString();
         const total = userWaste.totalDiscarded;
+        if (weeklyOff.has(userId)) continue;
 
         const slot = await this.claimReminderSlot(
           'weekly-waste',

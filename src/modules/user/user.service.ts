@@ -29,6 +29,7 @@ import {
   SaviVisitCounts,
 } from './savi-visits';
 import { eraseUserData } from './user-data-erase';
+import { mergeNotificationToggles } from '../notification/notification-topics';
 
 @Injectable()
 export class UserService {
@@ -167,6 +168,10 @@ export class UserService {
         derivedPreferences.onboardingArchitectureTrack ??
         existingPreferences.onboardingArchitectureTrack,
       weeklySurveyDay,
+      notifications: mergeNotificationToggles(
+        (existingPreferences as any).notifications,
+        dto.notifications,
+      ),
       updatedAt: new Date(),
     };
 
