@@ -87,6 +87,10 @@ export class EntryComputed {
   @Prop({ default: 0, min: 0 })
   fiber_g: number;
 
+  /** Sodium in milligrams. Entries logged before 12 Dec 2026 have none (0). */
+  @Prop({ default: 0, min: 0 })
+  sodium_mg: number;
+
   @Prop({ default: 0, min: 0 })
   resolvedGrams: number;
 
@@ -118,6 +122,9 @@ export class DayTotals {
 
   @Prop({ default: 0, min: 0 })
   fiber_g: number;
+
+  @Prop({ default: 0, min: 0 })
+  sodium_mg: number;
 }
 export const DayTotalsSchema = SchemaFactory.createForClass(DayTotals);
 

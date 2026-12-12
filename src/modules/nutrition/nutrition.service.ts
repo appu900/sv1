@@ -47,6 +47,7 @@ interface ResolvedNutrition {
   carbs_g: number;
   fat_g: number;
   fiber_g: number;
+  sodium_mg: number;
   resolvedGrams: number;
   confidence: ConfidenceLevel;
   sourceLabel: string;
@@ -120,6 +121,7 @@ export class NutritionService {
           'totals.carbs_g': round(computed.carbs_g ?? 0),
           'totals.fat_g': round(computed.fat_g ?? 0),
           'totals.fiber_g': round(computed.fiber_g ?? 0),
+          'totals.sodium_mg': round(computed.sodium_mg ?? 0),
         },
         $setOnInsert: setOnInsertData,
       },
@@ -343,6 +345,7 @@ export class NutritionService {
         'totals.carbs_g': -round(rc.carbs_g ?? 0),
         'totals.fat_g': -round(rc.fat_g ?? 0),
         'totals.fiber_g': -round(rc.fiber_g ?? 0),
+        'totals.sodium_mg': -round(rc.sodium_mg ?? 0),
       };
     }
 
@@ -360,8 +363,8 @@ export class NutritionService {
     }
 
     // Clamp totals to zero floor
-    const t = updated.totals ?? { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0 };
-    if (t.kcal < 0 || t.protein_g < 0 || t.carbs_g < 0 || t.fat_g < 0 || t.fiber_g < 0) {
+    const t = updated.totals ?? { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0, sodium_mg: 0 };
+    if (t.kcal < 0 || t.protein_g < 0 || t.carbs_g < 0 || t.fat_g < 0 || t.fiber_g < 0 || (t.sodium_mg ?? 0) < 0) {
       updated.totals = this.recomputeTotals(updated.entries);
       await updated.save();
     }
@@ -478,6 +481,7 @@ export class NutritionService {
       carbs_g: round(ps.carbs_g * servings),
       fat_g: round(ps.fat_g * servings),
       fiber_g: round(ps.fiber_g * servings),
+      sodium_mg: round((ps.sodium_mg ?? 0) * servings),
       resolvedGrams: round((nutrition.servingGrams ?? 0) * servings),
       confidence: nutrition.confidence === 'high'
         ? ConfidenceLevel.VERIFIED
@@ -557,6 +561,7 @@ export class NutritionService {
       carbs_g: round(freeformFacts.carbs_g ?? 0),
       fat_g: round(freeformFacts.fat_g ?? 0),
       fiber_g: round(freeformFacts.fiber_g ?? 0),
+      sodium_mg: round(freeformFacts.sodium_mg ?? 0),
       resolvedGrams: 0,
       confidence: ConfidenceLevel.USER_ENTERED,
       sourceLabel: freeformText || 'Quick add',
@@ -654,7 +659,7 @@ export class NutritionService {
   private scaleNutrition(
     per100g: NutritionPer100g | CustomFoodNutrition,
     grams: number,
-  ): Pick<ResolvedNutrition, 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g' | 'fiber_g'> {
+  ): Pick<ResolvedNutrition, 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g' | 'fiber_g' | 'sodium_mg'> {
     const factor = grams / 100;
     return {
       kcal: round(per100g.kcal * factor),
@@ -662,19 +667,21 @@ export class NutritionService {
       carbs_g: round((per100g.carbs_g ?? 0) * factor),
       fat_g: round((per100g.fat_g ?? 0) * factor),
       fiber_g: round((per100g.fiber_g ?? 0) * factor),
+      sodium_mg: round((per100g.sodium_mg ?? 0) * factor),
     };
   }
 
   private scaleByServings(
     perServing: CustomFoodNutrition,
     servings: number,
-  ): Pick<ResolvedNutrition, 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g' | 'fiber_g'> {
+  ): Pick<ResolvedNutrition, 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g' | 'fiber_g' | 'sodium_mg'> {
     return {
       kcal: round(perServing.kcal * servings),
       protein_g: round((perServing.protein_g ?? 0) * servings),
       carbs_g: round((perServing.carbs_g ?? 0) * servings),
       fat_g: round((perServing.fat_g ?? 0) * servings),
       fiber_g: round((perServing.fiber_g ?? 0) * servings),
+      sodium_mg: round((perServing.sodium_mg ?? 0) * servings),
     };
   }
 
@@ -685,6 +692,7 @@ export class NutritionService {
       carbs_g: 0,
       fat_g: 0,
       fiber_g: 0,
+      sodium_mg: 0,
     };
     for (const e of entries) {
       const c = e.computed;
@@ -694,12 +702,14 @@ export class NutritionService {
       totals.carbs_g += c.carbs_g ?? 0;
       totals.fat_g += c.fat_g ?? 0;
       totals.fiber_g += c.fiber_g ?? 0;
+      totals.sodium_mg += c.sodium_mg ?? 0;
     }
     totals.kcal = round(totals.kcal);
     totals.protein_g = round(totals.protein_g);
     totals.carbs_g = round(totals.carbs_g);
     totals.fat_g = round(totals.fat_g);
     totals.fiber_g = round(totals.fiber_g);
+    totals.sodium_mg = round(totals.sodium_mg);
     return totals;
   }
 
