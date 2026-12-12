@@ -6,6 +6,7 @@ import { YoutubeTranscript } from 'youtube-transcript';
 import { userRecipe, UserRecipeDocument } from 'src/database/schemas/user.schema';
 import { User, UserDocument, UserRole } from 'src/database/schemas/user.auth.schema';
 import { getCuisineContext } from 'src/common/utils/country-cuisine.util';
+import { localiseRecipe } from './recipe-localise';
 import { AIInteractionService } from '../ai-interaction/ai-interaction.service';
 import {
   AIFeatureKey,
@@ -132,6 +133,15 @@ Before suggesting alternatives, think about:
 
 Only generate alternatives that a **real cook would reasonably use in that recipe**.
 Avoid absurd substitutions.
+
+ALTERNATIVES ARE USED AT THE SAME AMOUNT:
+- An alternative is shown with the recommended ingredient's quantity unless it has its own.
+- Only offer swaps that work measure for measure, or give the alternative its own correct quantity.
+- Never offer baking soda (bicarbonate of soda) for baking powder, or the reverse, at the same amount.
+
+WORDING:
+- Use Australian spelling (flavour, colour, savoury, yoghurt, fibre, litre).
+- Use Australian ingredient names (plain flour, coriander, capsicum, icing sugar, bicarbonate of soda, cornflour, spring onion, rocket, mince, prawns).
 
 CRITICAL — OPTIONAL INGREDIENTS:
 - Each component can have optionalIngredients for extra flavour, garnish, or customization.
@@ -413,7 +423,8 @@ export class CookbookaiService {
                     requiredIngredients: [], optionalIngredients: [], componentSteps: [] }],
             }];
         }
-        return safe;
+        // Australian wording, and no swaps that fail at the same amount.
+        return localiseRecipe(safe);
     }
 
     private async callAI(
