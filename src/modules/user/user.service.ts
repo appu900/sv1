@@ -271,6 +271,20 @@ export class UserService {
       { new: true },
     );
     if (!result) throw new NotFoundException('User not found');
+
+    // The admin panel's marketing sends also check this record (written by the
+    // email's unsubscribe link), so keep it in step with the app's setting.
+    const email = String(result.email || '').trim().toLowerCase();
+    if (email) {
+      await this.userModel.db.collection('marketingsubscribers').updateOne(
+        { email, listType: 'marketing' },
+        {
+          $set: isUserSubscribed
+            ? { isSubscribed: true, unsubscribedAt: null, resubscribedAt: new Date() }
+            : { isSubscribed: false, unsubscribedAt: new Date(), unsubscribedFrom: 'app_settings' },
+        },
+      );
+    }
     return { ok: true };
   }
 
