@@ -168,7 +168,7 @@ Respond ONLY with valid JSON, no markdown, no explanation:
   "days": [
     {
       "dayNumber": 1,
-      "label": "Day 1 — Monday",
+      "label": "Day 1",
       "daySummary": { "kcal": 0, "protein_g": 0, "carbs_g": 0, "fat_g": 0, "fiber_g": 0 },
       "meals": [
         {

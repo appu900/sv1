@@ -31,6 +31,12 @@ export class GenerateRecipeFromPlanDto {
 
   @IsString()
   slot: string;
+
+  /** Position of the meal in the day, for days with two meals in one slot. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  mealIndex?: number;
 }
 
 export class MarkPlanRecipeDto {
@@ -65,4 +71,10 @@ export class ChangePlanMealDto {
 
   @IsIn(['swap', 'add'])
   mode: 'swap' | 'add';
+
+  /** Position of the meal to swap, for days with two meals in one slot. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  mealIndex?: number;
 }

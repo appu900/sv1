@@ -30,6 +30,7 @@ import { ChangePlanMealDto, GenerateMealPlanDto, GenerateRecipeFromPlanDto } fro
 import { UserEventService } from '../user-events/user-event.service';
 import { UserEventType } from '../../database/schemas/user-event.schema';
 import { SubscriptionService } from '../subscription/subscription.service';
+import { pickMealIndex, plainDayLabel, withPlainDayLabels } from './plan-meal-pick';
 
 @Injectable()
 export class MealPlanService {
@@ -138,7 +139,7 @@ export class MealPlanService {
       userId: new Types.ObjectId(userId),
       title: aiResult.title,
       totalDays: aiResult.totalDays,
-      days: aiResult.days,
+      days: withPlainDayLabels(aiResult.days),
       healthGoal: aiResult.healthGoal,
       country: (user as any).country ?? '',
       status: MealPlanStatus.CREATED,
@@ -189,7 +190,7 @@ export class MealPlanService {
     if (!plan) throw new NotFoundException('Meal plan not found');
     const day = plan.days.find((d: any) => d.dayNumber === dto.dayNumber) as any;
     if (!day) throw new BadRequestException('That day is not in this plan');
-    const index = day.meals.findIndex((m: any) => m.slot === dto.slot);
+    const index = pickMealIndex(day.meals, dto.slot, dto.mealIndex);
     if (dto.mode === 'swap' && index < 0) throw new BadRequestException('There is no meal to swap there');
 
     const { context } = await this.planningContext(userId);
@@ -198,7 +199,7 @@ export class MealPlanService {
       context,
       {
         slot: dto.slot as MealSlotType,
-        dayLabel: day.label ?? `Day ${day.dayNumber}`,
+        dayLabel: plainDayLabel(day.dayNumber),
         avoidTitles,
         replacing: dto.mode === 'swap' ? day.meals[index].title : undefined,
       },
@@ -285,7 +286,8 @@ export class MealPlanService {
     const day = (plan.days ?? []).find((d) => d.dayNumber === dto.dayNumber);
     if (!day) throw new NotFoundException(`Day ${dto.dayNumber} not found in plan`);
 
-    const meal = day.meals.find((m) => m.slot === dto.slot);
+    const mealIndex = pickMealIndex(day.meals, dto.slot, dto.mealIndex);
+    const meal = day.meals[mealIndex];
     if (!meal) throw new NotFoundException(`Meal slot "${dto.slot}" not found on day ${dto.dayNumber}`);
 
     if (meal.generatedRecipeId) {
@@ -374,15 +376,10 @@ export class MealPlanService {
       },
       {
         $set: {
-          'days.$[day].meals.$[meal].generatedRecipeId': new Types.ObjectId(recipeId),
+          [`days.$[day].meals.${mealIndex}.generatedRecipeId`]: new Types.ObjectId(recipeId),
         },
       },
-      {
-        arrayFilters: [
-          { 'day.dayNumber': dto.dayNumber },
-          { 'meal.slot': dto.slot },
-        ],
-      },
+      { arrayFilters: [{ 'day.dayNumber': dto.dayNumber }] },
     );
 
     this.logger.log(`Recipe queued: planId=${dto.planId}, day=${dto.dayNumber}, slot=${dto.slot}, recipeId=${recipeId}`);
