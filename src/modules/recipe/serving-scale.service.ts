@@ -13,6 +13,7 @@ import {
   ScaledPortionsCache,
   ScaledPortionsCacheDocument,
 } from '../../database/schemas/scaled-portions-cache.schema';
+import { scaleRange, smartRound } from './serving-scale-math';
 
 @Injectable()
 export class ServingScaleService {
@@ -31,6 +32,31 @@ export class ServingScaleService {
 
  
   async scaleServings(
+    dto: ScaleServingsDto,
+  ): Promise<ScaleServingsResponseDto> {
+    const result = await this.scaleServingsUnchecked(dto);
+    return this.withExactRanges(result, dto.desiredServings / dto.originalServings);
+  }
+
+  /**
+   * Ranges are scaled by maths, whatever the AI (or an old cached answer)
+   * said: 2–3 tablespoons doubled is 4–6, not 4–5.
+   */
+  private withExactRanges(
+    result: ScaleServingsResponseDto,
+    ratio: number,
+  ): ScaleServingsResponseDto {
+    if (ratio === 1) return result;
+    return {
+      ...result,
+      scaledIngredients: result.scaledIngredients.map((ingredient) => {
+        const exact = scaleRange(ingredient.originalQuantity, ratio);
+        return exact ? { ...ingredient, scaledQuantity: exact } : ingredient;
+      }),
+    };
+  }
+
+  private async scaleServingsUnchecked(
     dto: ScaleServingsDto,
   ): Promise<ScaleServingsResponseDto> {
     const { desiredServings, originalServings, ingredients, recipeTitle } = dto;
@@ -128,7 +154,8 @@ Rules for scaling:
 5. Items that don't scale (e.g., "a pinch of salt", "to taste") should remain unchanged.
 6. Keep the same unit system as the original (metric stays metric, imperial stays imperial).
 7. If the original quantity is descriptive (e.g., "1 medium onion"), adapt it naturally (e.g., "2 medium onions" for 2x).
-8. For very small quantities when scaling down, suggest the minimum practical amount.`,
+8. For very small quantities when scaling down, suggest the minimum practical amount.
+9. A range scales at both ends by the same ratio (2–3 tablespoons doubled is 4–6 tablespoons).`,
         },
         {
           role: 'user',
@@ -265,7 +292,7 @@ Return JSON:
 
       if (!isNaN(numValue)) {
         const scaled = numValue * ratio;
-        const rounded = this.smartRound(scaled);
+        const rounded = smartRound(scaled);
         return `${rounded}${rest ? ' ' + rest : ''}`;
       }
     }
@@ -274,31 +301,6 @@ Return JSON:
   }
 
   
-  private smartRound(n: number): string {
-    if (n <= 0) return '0';
-
-    if (Math.abs(n - Math.round(n)) < 0.05) {
-      return Math.round(n).toString();
-    }
-
-    const fractions: [number, string][] = [
-      [0.25, '¼'], [0.33, '⅓'], [0.5, '½'],
-      [0.67, '⅔'], [0.75, '¾'],
-    ];
-
-    const whole = Math.floor(n);
-    const frac = n - whole;
-
-    for (const [val, symbol] of fractions) {
-      if (Math.abs(frac - val) < 0.08) {
-        return whole > 0 ? `${whole}${symbol}` : symbol;
-      }
-    }
-
-    const rounded = Math.round(n * 10) / 10;
-    return rounded % 1 === 0 ? rounded.toString() : rounded.toFixed(1);
-  }
-
   private buildCacheKey(dto: ScaleServingsDto): string {
     const normalizedPayload = {
       recipeId: dto.recipeId?.trim() || '',
