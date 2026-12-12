@@ -7,6 +7,7 @@ import { CalorieNinjasProvider } from './providers/calorie-ninjas.provider';
 import { NormalizedFood } from './providers/open-food-facts.provider';
 import { FoodItemDocument } from '../../database/schemas/nutrition/food-item.schema';
 import { normalizeCountry } from '../../utils/countries.util';
+import { formAdjustment, sameFood } from './food-search-rank';
 
 interface HydraSearchOpts {
   limit?: number;
@@ -129,6 +130,13 @@ export class HydraSearchService {
     for (const doc of cached) {
       const key = this.dedupeKey(doc as any);
       if (liveKeys.has(key)) continue;
+      if (
+        scored.some(
+          (live) => (live.brand ?? '') === (doc.brand ?? '') && sameFood(live.canonicalName, doc.canonicalName),
+        )
+      ) {
+        continue;
+      }
       scored.push({
         canonicalName: doc.canonicalName,
         displayName: doc.displayName,
@@ -142,7 +150,8 @@ export class HydraSearchService {
         confidence: doc.confidence ?? 0.7,
         verified: doc.verified ?? false,
         locale: doc.locale ?? 'global',
-        _hydraScore: 0,
+        // Ranked by form only, so a cached fresh food still beats a live processed one.
+        _hydraScore: formAdjustment(q, doc.displayName || doc.canonicalName),
       } as ScoredFood);
       liveKeys.add(key);
     }
@@ -258,9 +267,12 @@ export class HydraSearchService {
       }
     }
 
+    // Best first, so the copy kept of a duplicate is the better one.
+    interleaved.sort((a, b) => b._hydraScore - a._hydraScore);
+
     const deduped: ScoredFood[] = [];
     const seenKeys = new Set<string>();
-    const acceptedTokenSets: { brand: string; tokens: Set<string> }[] = [];
+    const acceptedTokenSets: { brand: string; tokens: Set<string>; name: string }[] = [];
 
     for (const item of interleaved) {
       const key = this.dedupeKey(item);
@@ -274,10 +286,10 @@ export class HydraSearchService {
           if (brand !== acc.brand) continue;
           const overlap = cTokens.filter((t) => acc.tokens.has(t)).length;
           const ratio = overlap / Math.max(cTokens.length, acc.tokens.size);
-          if (ratio >= 0.8) { isDup = true; break; }
+          if (ratio >= 0.8 || sameFood(item.canonicalName, acc.name)) { isDup = true; break; }
         }
         if (isDup) continue;
-        acceptedTokenSets.push({ brand, tokens: new Set(cTokens) });
+        acceptedTokenSets.push({ brand, tokens: new Set(cTokens), name: item.canonicalName });
       }
 
       seenKeys.add(key);
@@ -318,6 +330,10 @@ export class HydraSearchService {
     if (item.verified) score += 10;
 
     score += (item.confidence ?? 0) * 5;
+
+    // The plain, fresh form of what was asked for leads; processed forms
+    // nobody asked for (dehydrated, powder, chips...) drop down.
+    score += formAdjustment(query, item.displayName || name);
 
     return Math.round(score * 100) / 100;
   }
