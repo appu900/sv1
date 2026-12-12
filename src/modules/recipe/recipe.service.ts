@@ -27,6 +27,7 @@ import {
   PublicRecipeChef,
 } from '../chef/chef-lookup.service';
 import { DataVersionService } from '../data-version/data-version.service';
+import { activeDietKeys, DietParams, fitsDiets, unsuitableIngredientIds } from './diet-suitability';
 
 export interface SummaryHeroImage {
   base: string;
@@ -1213,6 +1214,40 @@ export class RecipeService implements OnModuleInit {
     diabetes:    ['diabetic-friendly', 'low-sugar', 'diabetes'],
   };
 
+  /**
+   * Ingredient ids that break the given diets. The app hides those swaps and
+   * extras inside a recipe: the Vegan filter listed recipes whose defaults
+   * are vegan but which offered eggs and shredded chicken (client deck,
+   * 8 Dec 2026).
+   */
+  async getDietUnsuitableIngredientIds(params: DietParams): Promise<string[]> {
+    const activeKeys = activeDietKeys(params);
+    if (activeKeys.length === 0) return [];
+
+    const cacheKey = `dietary:unsuitable-ingredients:${activeKeys.join('+')}`;
+    try {
+      const cached = await this.redisService.get<string[]>(cacheKey);
+      if (cached) return cached;
+    } catch (_) { /* ignore redis errors */ }
+
+    const generationAtStart = await this.getRecipeCacheGeneration();
+    const namePatterns = activeKeys.flatMap(k => RecipeService.DIET_NAME_PATTERNS[k] ?? []);
+    const dietCategories = await this.dietCategoryModel
+      .find({ name: { $in: namePatterns.map(p => new RegExp(`^${p}$`, 'i')) } })
+      .select('_id')
+      .lean()
+      .exec();
+    if (dietCategories.length === 0) return [];
+
+    const ingredients = await this.ingredientModel.find({}).select('_id suitableDiets').lean().exec();
+    const unsuitable = unsuitableIngredientIds(
+      ingredients as any[],
+      dietCategories.map((d: any) => d._id.toString()),
+    );
+    await this.setRecipeCacheIfCurrent(cacheKey, unsuitable, generationAtStart);
+    return unsuitable;
+  }
+
   async getDietaryRecommendations(params: {
     vegType?: string;
     dairyFree?: boolean;
@@ -1257,7 +1292,7 @@ export class RecipeService implements OnModuleInit {
 
     const dietIds = new Set(dietCategories.map((d: any) => d._id.toString()));
 
-    const ingCacheKey = `dietary:suitable-ingredients:${Array.from(dietIds).sort().join('+')}`;
+    const ingCacheKey = `dietary:suitable-ingredients:strict:${Array.from(dietIds).sort().join('+')}`;
     let suitableIngredientIds: Set<string>;
 
     try {
@@ -1276,11 +1311,8 @@ export class RecipeService implements OnModuleInit {
 
       suitableIngredientIds = new Set(
         allIngredients
-          .filter((ing: any) => {
-            const suited: string[] = (ing.suitableDiets ?? []).map((id: any) => id.toString());
-            if (suited.length === 0) return true; 
-            return Array.from(dietIds).every(dId => suited.includes(dId));
-          })
+          // Untagged ingredients fit no diet (see diet-suitability.ts).
+          .filter((ing: any) => fitsDiets(ing.suitableDiets, Array.from(dietIds)))
           .map((ing: any) => ing._id.toString()),
       );
 

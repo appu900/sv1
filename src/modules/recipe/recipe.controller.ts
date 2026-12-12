@@ -428,6 +428,34 @@ export class RecipeController {
     });
   }
 
+  @Get('dietary-unsuitable-ingredients')
+  @UseGuards(JwtAuthGuard)
+  @ApiJwtAuth()
+  @ApiOperation({
+    summary: 'Ingredients that break the caller’s diets',
+    description:
+      'Returns `{ ingredientIds }`: every ingredient that is not suitable for the active diets, so the app can hide those swaps and extras inside a recipe. Query params override the stored profile (`vegType`, `dairyFree`, `nutFree`, `glutenFree`, `hasDiabetes`). Empty when no diet is active. Live path is `GET /api/api/recipe/dietary-unsuitable-ingredients`.',
+  })
+  @ApiOkResponse({ description: '`{ ingredientIds: string[] }`.' })
+  async getDietUnsuitableIngredients(
+    @GetUser() user: any,
+    @Query('vegType') vegType?: string,
+    @Query('dairyFree') dairyFree?: string,
+    @Query('nutFree') nutFree?: string,
+    @Query('glutenFree') glutenFree?: string,
+    @Query('hasDiabetes') hasDiabetes?: string,
+  ) {
+    const dp = user?.dietaryProfile;
+    const ingredientIds = await this.recipeService.getDietUnsuitableIngredientIds({
+      vegType:    vegType    ?? dp?.vegType,
+      dairyFree:  dairyFree  !== undefined ? dairyFree  === 'true' : dp?.dairyFree,
+      nutFree:    nutFree    !== undefined ? nutFree    === 'true' : dp?.nutFree,
+      glutenFree: glutenFree !== undefined ? glutenFree === 'true' : dp?.glutenFree,
+      hasDiabetes:hasDiabetes!== undefined ? hasDiabetes === 'true': dp?.hasDiabetes,
+    });
+    return { ingredientIds };
+  }
+
   @Get(':id')
   @ApiOperation({
     summary: 'Get recipe by id',
