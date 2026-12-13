@@ -7,6 +7,7 @@ reads, Redis, BullMQ, SQS, FCM + Expo push, prefix `/api`). **Starts after:** sv
 merged and running locally. sv1 is a **BFF**: it owns consumer-side data (favourites, saved locations,
 preferences, savings, My Kitchen, notifications) and proxies listings/orders/payments to svforb over HMAC.
 **sv1 never stores order money or stock** — svforb is the source of truth.
+**Every V milestone ends with an API handoff** (`API_HANDOFF.md`: Swagger, `api/V<n>.md`, fixtures) for the saveful-app team.
 
 Read before any milestone: `docs/savers/SPEC.md` (§6–§9, §14), `ARCHITECTURE.md` (§4 HMAC, §6 flows, §8 deep links),
 `CONTRACT.md` (§C, §F, §G, §H, §I), `TESTING.md`, `docs/savers/BASE_PROMPT.md`.
