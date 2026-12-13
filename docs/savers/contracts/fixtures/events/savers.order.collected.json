@@ -1,0 +1,38 @@
+{
+  "events": [
+    {
+      "eventId": "3a96dcff-f6c0-401d-994f-3b35cb3bf75c",
+      "type": "savers.order.collected",
+      "occurredAt": "2026-11-30T04:30:00.000Z",
+      "version": 1,
+      "data": {
+        "lines": [
+          {
+            "kind": "BAG",
+            "name": "Bakery Bag",
+            "lineId": "cmxm4gb480018d4rfb12qbitk",
+            "foodDate": "2026-12-02",
+            "foodType": "READY_TO_EAT",
+            "quantity": 1,
+            "productId": null,
+            "categoryKey": "BAKERY",
+            "netWeightKg": null,
+            "foodDateType": "BEST_BEFORE",
+            "unitPriceMinor": 600,
+            "referencePriceMinor": 1800
+          }
+        ],
+        "method": "CONSUMER_SWIPE",
+        "orderId": "cmxm4gb470017d4rf3r8i94kc",
+        "currency": "AUD",
+        "totalMinor": 600,
+        "collectedAt": "2026-11-30T04:30:00.000Z",
+        "savingMinor": 1200,
+        "collectorRef": "usr_665f1c2ab3d4e5f6a7b8c9d0",
+        "purchaserRef": "usr_665f1c2ab3d4e5f6a7b8c9d0",
+        "foodRecipientRef": "usr_665f1c2ab3d4e5f6a7b8c9d0",
+        "receiptAckRequired": false
+      }
+    }
+  ]
+}
