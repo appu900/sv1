@@ -5,6 +5,9 @@ RevenueCat, Stripe (Perks), FCM + Expo push. API prefix `/api` (prod `https://ba
 Serves the Saveful consumer app (saveful-app).
 
 ## Current work: Saveful Savers
+- **Branch: all Savers work goes on `feature/savers`** (never on `main`). One commit or more per milestone, message
+  `feat(savers): <milestone id> <title>`. Merge `main` into `feature/savers` regularly to stay current. `feature/savers`
+  is merged to `main` only after this repo's QA milestone passes and Basir approves (see `docs/savers/README.md`).
 - Start every Savers session with `docs/savers/BASE_PROMPT.md`, then your milestone in `docs/savers/MILESTONES.md` (V0–V8).
 - sv1 is a **BFF** for Savers: consumer data (favourites, locations, preferences, savings, My Kitchen, notifications)
   lives here; listings, orders and payments live in svforb and are reached only through `SvforbClient` (HMAC,
