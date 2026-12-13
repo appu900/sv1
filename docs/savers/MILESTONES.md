@@ -156,7 +156,8 @@ CONTRACT §C invites/issues/ratings/payment-methods; SPEC R-GFT-01..08, R-ORD-30
 - Issues: `POST /uploads/presign` proxied (svforb owns S3 issue-photo bucket), `POST /orders/:id/issues`.
 - Ratings `PUT /order-lines/:lineId/rating` (1–5).
 - Saved cards list/delete proxy.
-- Push handlers for `savers.gift.updated`, `savers.gift.reminder_due`, `savers.issue.updated`.
+- Push handlers for `savers.gift.updated`, `savers.gift.reminder_due`, `savers.issue.updated` (push only when
+  `status` is `RESOLVED`; S11c sends it on every change). Issue reasons and presign shape: `api/S11.md` (S11c).
 Accept when specs cover each proxy's passthrough and the gift price never appearing in recipient responses.
 
 ## V6 — Discovery notifications matcher
