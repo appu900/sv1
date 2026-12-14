@@ -315,3 +315,109 @@ ${FOOTER}
 </body>
 </html>`;
 }
+
+const SAVERS_STYLE = `
+  :root { color-scheme: light; supported-color-schemes: light; }
+  body { margin:0; padding:0; background-color:#f6f3fb !important; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif; color:#2b1e44 !important; }
+  table, td { border-collapse:collapse; background-color:#f6f3fb !important; }
+  img { display:block; border:0; }
+  .container { max-width:600px; background-color:#ffffff !important; border-radius:16px; overflow:hidden; }
+  .content { padding:36px 32px 32px; background-color:#ffffff !important; }
+  h1 { font-size:22px; margin:0 0 14px; font-weight:700; color:#2b1e44 !important; }
+  p { font-size:15px; line-height:1.6; margin:0 0 16px; color:#3d3558 !important; }
+  .meta { font-size:13px; color:#7a7391 !important; margin-bottom:18px; }
+  .lines { width:100%; margin:8px 0 22px; }
+  .lines td { background-color:#ffffff !important; padding:8px 0; border-bottom:1px solid #eeeaf7; font-size:14px; color:#3d3558 !important; }
+  .row-amount { text-align:right; font-weight:600; }
+  .total td { font-weight:700; border-bottom:0; font-size:15px; }
+  .alert { background-color:#fff1f0 !important; border-radius:12px; padding:16px 18px; margin:0 0 18px; color:#7a1f16 !important; font-size:15px; line-height:1.6; }
+  .cta { text-align:center; margin:26px 0 8px; }
+  .cta a { background-color:#7b5cff; color:#ffffff; text-decoration:none; padding:14px 26px; border-radius:12px; font-weight:600; font-size:15px; display:inline-block; }
+  .divider { height:1px; background-color:#eeeaf7 !important; margin:28px 0; }
+  .logo { margin:24px auto 0; width:110px; }
+  .logo-light { display:block; }
+  .logo-dark { display:none; }
+  .footer { padding:22px; font-size:13px; color:#7a7391 !important; background-color:#ffffff !important; text-align:center; }
+  ${DARK_LOGO_MEDIA}
+  @media (max-width:480px) { .content { padding:26px 18px; } h1 { font-size:20px; } }`;
+
+function saversLayout(title: string, inner: string): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+${LIGHT_MODE_META}
+<title>${escapeHtml(title)}</title>
+<style>${SAVERS_STYLE}
+</style>
+</head>
+<body bgcolor="#f6f3fb" style="background-color:#f6f3fb;">
+<table width="100%" bgcolor="#f6f3fb" style="background-color:#f6f3fb;" role="presentation">
+<tr><td align="center" bgcolor="#f6f3fb" style="background-color:#f6f3fb; padding:16px;">
+<table class="container" width="100%" bgcolor="#ffffff" style="background-color:#ffffff;" role="presentation">
+<tr><td class="content" bgcolor="#ffffff" style="background-color:#ffffff;">
+${inner}
+<div class="divider"></div>
+${LOGO_BLOCK}
+</td></tr>
+${FOOTER}
+</table>
+</td></tr>
+</table>
+</body>
+</html>`;
+}
+
+/** Saveful Savers receipt (R-ORD-10). Every string here is listed for content sign-off (no design yet). */
+export function saversReceiptTemplate(data: {
+  firstName: string | null;
+  reference: string;
+  businessName: string;
+  abn: string | null;
+  siteName: string;
+  collectionWindow: string;
+  lines: Array<{ label: string; amount: string }>;
+  total: string;
+  saving: string | null;
+  gstLine: string;
+  orderUrl: string;
+}): string {
+  const rows = data.lines
+    .map(
+      (l) =>
+        `<tr><td class="row-label">${escapeHtml(l.label)}</td><td class="row-amount">${escapeHtml(l.amount)}</td></tr>`,
+    )
+    .join('');
+  const business = escapeHtml(data.businessName);
+  return saversLayout(
+    `Your Saveful Savers receipt ${data.reference}`,
+    `<h1>Thanks for your order${data.firstName ? `, ${escapeHtml(data.firstName)}` : ''}!</h1>
+<p>Your order from ${business} is confirmed. Show your order in the Saveful app when you collect it.</p>
+<div class="meta">Order ${escapeHtml(data.reference)}<br>Collect from ${escapeHtml(data.siteName)}, ${escapeHtml(data.collectionWindow)}</div>
+<table class="lines" role="presentation">${rows}
+<tr class="total"><td>Total paid</td><td class="row-amount">${escapeHtml(data.total)}</td></tr></table>
+<p style="margin-bottom:4px;">${escapeHtml(data.gstLine)}</p>
+${data.saving ? `<p><strong>You saved ${escapeHtml(data.saving)}</strong> and helped stop good food going to waste.</p>` : ''}
+<div class="cta"><a href="${escapeHtml(data.orderUrl)}">View your order</a></div>
+<div class="meta" style="margin-top:22px;">Issued by Saveful on behalf of ${business}${data.abn ? ` (ABN ${escapeHtml(data.abn)})` : ''}.</div>`,
+  );
+}
+
+/** Saveful Savers food recall alert. Every string here is listed for content sign-off (no design yet). */
+export function saversRecallTemplate(data: {
+  firstName: string | null;
+  productName: string;
+  businessName: string;
+  reason: string;
+  instructions: string;
+}): string {
+  return saversLayout(
+    `Important: food recall for ${data.productName}`,
+    `<h1>Important food recall</h1>
+<p>Hi${data.firstName ? ` ${escapeHtml(data.firstName)}` : ''},</p>
+<p>${escapeHtml(data.businessName)} has recalled <strong>${escapeHtml(data.productName)}</strong>, which you bought through Saveful Savers.</p>
+<div class="alert"><strong>Why:</strong> ${escapeHtml(data.reason)}<br><strong>What to do:</strong> ${escapeHtml(data.instructions)}</div>
+<p>If you have any concerns about your health, please contact a medical professional.</p>`,
+  );
+}

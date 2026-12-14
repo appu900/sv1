@@ -1,0 +1,59 @@
+import { clip } from './savers-format';
+
+/**
+ * Every consumer-facing Savers push string (V3). No design copy exists yet: these are listed in the V3 handoff and
+ * the morning report for content sign-off. `data.type` values are what the app routes on.
+ */
+export const PUSH_TYPE = {
+  ORDER_PAID: 'savers_order_paid',
+  COLLECTION_OPENING: 'savers_collection_opening',
+  ORDER_NO_SHOW: 'savers_order_no_show',
+  ORDER_CANCELLED: 'savers_order_cancelled',
+  ORDER_REFUNDED: 'savers_order_refunded',
+  RECALL: 'savers_recall',
+} as const;
+
+export const COPY = {
+  orderPaid: (siteName: string | null, when: string | null) => ({
+    title: 'Order confirmed',
+    body: clip(
+      siteName && when
+        ? `Collect from ${siteName}, ${when}. Show your order in the app when you arrive.`
+        : 'Your Saveful Savers order is confirmed. Open the app to see when to collect it.',
+    ),
+  }),
+  collectionOpening: (siteName: string | null, at: string | null) => ({
+    title: 'Collection opens soon',
+    body: clip(
+      siteName && at
+        ? `Your order at ${siteName} is ready to collect from ${at}.`
+        : 'Your Saveful Savers order is ready to collect soon.',
+    ),
+  }),
+  noShow: (siteName: string | null) => ({
+    title: 'Order not collected',
+    body: clip(
+      siteName
+        ? `Your order at ${siteName} wasn't collected in time, so it can no longer be picked up.`
+        : "Your Saveful Savers order wasn't collected in time, so it can no longer be picked up.",
+    ),
+  }),
+  cancelledByShop: (siteName: string | null, refund: string) => ({
+    title: 'Order cancelled',
+    body: clip(`${siteName ?? 'The shop'} had to cancel your order. ${refund} is being refunded to your card.`),
+  }),
+  cancelledBySaveful: (refund: string) => ({
+    title: 'Order cancelled',
+    body: clip(`We had to cancel your Saveful Savers order. ${refund} is being refunded to your card.`),
+  }),
+  refunded: (amount: string, partial: boolean) => ({
+    title: 'Refund processed',
+    body: clip(
+      `${partial ? 'A partial refund of ' : ''}${amount} is on its way back to your card. It can take 5–10 business days to appear.`,
+    ),
+  }),
+  recall: (productName: string, businessName: string) => ({
+    title: 'Important food recall',
+    body: clip(`${businessName} has recalled ${productName}. Please don't eat it. Tap for what to do.`),
+  }),
+};

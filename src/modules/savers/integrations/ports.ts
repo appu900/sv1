@@ -44,3 +44,50 @@ export interface SaversUsers {
   /** null when the user does not exist (deleted). */
   profile(userId: string): Promise<SaversUserProfile | null>;
 }
+
+export const SAVERS_PUSH = Symbol('SAVERS_PUSH');
+export const SAVERS_EMAIL = Symbol('SAVERS_EMAIL');
+
+export interface SaversPushMessage {
+  title: string;
+  body: string;
+  /** `data.type` (e.g. `savers_order_paid`), `orderId`… all strings (FCM data). */
+  data: Record<string, string>;
+  /** e.g. `saveful://savers/orders/{orderId}` */
+  deepLink: string;
+}
+
+export interface SaversPush {
+  /** `NotificationService.sendToUser`. `NO_DEVICES` when the user has no active push token (not an error). */
+  send(userId: string, message: SaversPushMessage): Promise<'SENT' | 'NO_DEVICES'>;
+}
+
+/** R-ORD-10 receipt, pre-formatted for the template (amounts and times already in the shop's currency/timezone). */
+export interface SaversReceiptEmail {
+  firstName: string | null;
+  reference: string;
+  businessName: string;
+  abn: string | null;
+  siteName: string;
+  collectionWindow: string;
+  lines: Array<{ label: string; amount: string }>;
+  total: string;
+  saving: string | null;
+  /** "Includes GST of $1.09" or "GST not applicable". */
+  gstLine: string;
+  orderUrl: string;
+}
+
+export interface SaversRecallEmail {
+  firstName: string | null;
+  productName: string;
+  businessName: string;
+  reason: string;
+  instructions: string;
+}
+
+export interface SaversEmail {
+  /** Queued through sv1's EmailQueueService (BullMQ `email` queue, its own retries). */
+  receipt(email: string, data: SaversReceiptEmail): Promise<void>;
+  recall(email: string, data: SaversRecallEmail): Promise<void>;
+}

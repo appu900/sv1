@@ -237,6 +237,78 @@ export const SVFORB_CONTRACT: Array<[string, (fx: Json) => void]> = [
   ],
 ];
 
+/** Every `data` field a V3+ handler reads must be in svforb's event fixtures (CONTRACT §F). */
+export const EVENT_FIELDS: Record<string, string[]> = {
+  'savers.order.paid': [
+    'orderId',
+    'reference',
+    'purchaserRef',
+    'fulfilmentType',
+    'siteName',
+    'lines',
+    'totalMinor',
+    'savingMinor',
+    'currency',
+    'collectionStart',
+    'collectionEnd',
+    'siteTimezone',
+    'receipt',
+  ],
+  'savers.order.collected': [
+    'orderId',
+    'purchaserRef',
+    'foodRecipientRef',
+    'collectorRef',
+    'method',
+    'collectedAt',
+    'currency',
+    'totalMinor',
+    'savingMinor',
+    'lines',
+    'receiptAckRequired',
+  ],
+  'savers.order.no_show': ['orderId', 'purchaserRef'],
+  'savers.order.cancelled': ['orderId', 'purchaserRef', 'by', 'reason', 'refundMinor'],
+  'savers.order.refunded': ['orderId', 'purchaserRef', 'refundMinor', 'totalRefundedMinor', 'partial'],
+  'savers.recall.issued': [
+    'recallId',
+    'orderIds',
+    'purchaserRefs',
+    'productName',
+    'reason',
+    'instructions',
+    'businessName',
+  ],
+};
+const LINE_FIELDS = [
+  'lineId',
+  'name',
+  'quantity',
+  'kind',
+  'foodType',
+  'categoryKey',
+  'referencePriceMinor',
+  'unitPriceMinor',
+  'netWeightKg',
+  'productId',
+  'foodDateType',
+  'foodDate',
+];
+
+describe('svforb event fixtures carry what sv1 handlers read (CONTRACT §F)', () => {
+  it.each(Object.entries(EVENT_FIELDS))('%s', (type, fields) => {
+    const fx = fixture<Json>(`events/${type}.json`);
+    const env = Array.isArray(fx.events) ? (fx.events as Json[])[0] : fx;
+    expect(env.type).toBe(type);
+    const data = env.data as Json;
+    for (const f of fields) expect(data).toHaveProperty(f);
+    if (Array.isArray(data.lines))
+      for (const l of data.lines as Json[]) expect(keys(l)).toEqual([...LINE_FIELDS].sort());
+    if (type === 'savers.order.paid')
+      expect(keys(data.receipt)).toEqual(['abn', 'businessName', 'gstMinor', 'gstRegistered']);
+  });
+});
+
 describe('svforb internal fixtures match the shapes sv1 mirrors (CONTRACT §C)', () => {
   it.each(SVFORB_CONTRACT)('%s', (file, check) => check(fixture<Json>(file)));
 });

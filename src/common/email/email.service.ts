@@ -7,8 +7,10 @@ import {
   passwordResetTemplate,
   accountDeletionTemplate,
   chefReferralStatementTemplate,
+  saversReceiptTemplate,
+  saversRecallTemplate,
 } from './email-templates';
-import { EmailJobData, EmailJobType } from './email.constants';
+import { EmailJobData, EmailJobType, emailForLog } from './email.constants';
 
 @Injectable()
 export class EmailService implements OnModuleInit {
@@ -96,6 +98,22 @@ export class EmailService implements OnModuleInit {
           chefReferralStatementTemplate(data),
         );
 
+      case EmailJobType.SAVERS_RECEIPT:
+        return this.sendWithRetry(
+          data.email,
+          `Your Saveful Savers receipt ${data.reference}`,
+          saversReceiptTemplate(data),
+          emailForLog(data),
+        );
+
+      case EmailJobType.SAVERS_RECALL:
+        return this.sendWithRetry(
+          data.email,
+          `Important: food recall for ${data.productName}`,
+          saversRecallTemplate(data),
+          emailForLog(data),
+        );
+
       default:
         this.logger.error(
           `Unknown email job type: ${(data as EmailJobData).type}`,
@@ -146,6 +164,7 @@ export class EmailService implements OnModuleInit {
     to: string,
     subject: string,
     html: string,
+    logTo: string = to,
   ): Promise<void> {
     let lastError: Error | undefined;
 
@@ -166,7 +185,7 @@ export class EmailService implements OnModuleInit {
       } catch (error: any) {
         lastError = error;
         this.logger.warn(
-          `Send attempt ${attempt}/${EmailService.MAX_RETRIES} failed for ${to}: ${error.message}`,
+          `Send attempt ${attempt}/${EmailService.MAX_RETRIES} failed for ${logTo}: ${error.message}`,
         );
         if (attempt < EmailService.MAX_RETRIES) {
           const delay =
@@ -177,7 +196,7 @@ export class EmailService implements OnModuleInit {
     }
 
     this.logger.error(
-      `All ${EmailService.MAX_RETRIES} attempts exhausted for ${to}`,
+      `All ${EmailService.MAX_RETRIES} attempts exhausted for ${logTo}`,
       lastError?.stack,
     );
     throw lastError;

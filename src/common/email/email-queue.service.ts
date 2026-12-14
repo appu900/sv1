@@ -8,6 +8,9 @@ import {
   EmailJobType,
   EmailJobData,
   ChefReferralStatementEmailJobData,
+  SaversReceiptEmailJobData,
+  SaversRecallEmailJobData,
+  emailForLog,
 } from './email.constants';
 
 
@@ -67,12 +70,12 @@ export class EmailQueueService {
       await this.emailQueue.add(data.type, data, {
         ...EmailQueueService.DEFAULT_JOB_OPTS,
       });
-      this.logger.debug(`Enqueued ${data.type} email for ${data.email}`);
+      this.logger.debug(`Enqueued ${data.type} email for ${emailForLog(data)}`);
       return;
     }
 
     await this.emailService.send(data);
-    this.logger.log(`Sent ${data.type} email inline for ${data.email}`);
+    this.logger.log(`Sent ${data.type} email inline for ${emailForLog(data)}`);
   }
 
 
@@ -162,5 +165,19 @@ export class EmailQueueService {
     data: Omit<ChefReferralStatementEmailJobData, 'type'>,
   ): Promise<void> {
     await this.deliver({ type: EmailJobType.CHEF_REFERRAL_STATEMENT, ...data });
+  }
+
+  async queueSaversReceiptEmail(
+    email: string,
+    data: Omit<SaversReceiptEmailJobData, 'type' | 'email'>,
+  ): Promise<void> {
+    await this.deliver({ type: EmailJobType.SAVERS_RECEIPT, email, ...data });
+  }
+
+  async queueSaversRecallEmail(
+    email: string,
+    data: Omit<SaversRecallEmailJobData, 'type' | 'email'>,
+  ): Promise<void> {
+    await this.deliver({ type: EmailJobType.SAVERS_RECALL, email, ...data });
   }
 }
