@@ -1,3 +1,5 @@
+import { SaversFunnelSource } from '../../../database/schemas/savers-funnel-event.schema';
+import { FunnelService } from '../funnel/funnel.service';
 import { Inject, Injectable } from '@nestjs/common';
 import { FAVOURITE_SITES, FavouriteSites } from '../favourites/favourites.port';
 import { SAVERS_USERS, SaversUsers } from '../integrations/ports';
@@ -27,6 +29,7 @@ export class DiscoveryService {
     @Inject(SAVERS_USERS) private readonly users: SaversUsers,
     private readonly cache: DiscoverCache,
     private readonly mealIdeas: MealIdeasService,
+    private readonly funnel: FunnelService,
   ) {}
 
   async discover(userId: string, q: DiscoverQueryDto): Promise<SvforbPage<Card>> {
@@ -57,6 +60,7 @@ export class DiscoveryService {
       pageSize: q.pageSize,
     };
     const page = await this.cache.getOrLoad(query, () => this.svforb.discover(query));
+    this.funnel.record(userId, 'DISCOVER_VIEWED', { source: q.source ?? (q.favouritesOnly ? 'FAVOURITE' : null) });
     return { rows: await this.decorate(userId, page.rows), pagination: page.pagination };
   }
 
@@ -76,8 +80,14 @@ export class DiscoveryService {
   }
 
   /** C06A/C06B. Not buyable → svforb's 404 `SAVERS_LISTING_NOT_AVAILABLE` passes through. */
-  async offer(userId: string, id: string, point: { lat?: number; lng?: number }): Promise<Offer> {
+  async offer(
+    userId: string,
+    id: string,
+    point: { lat?: number; lng?: number },
+    source?: SaversFunnelSource,
+  ): Promise<Offer> {
     const detail = await this.svforb.listing(id, point);
+    this.funnel.record(userId, 'LISTING_VIEWED', { listingId: id, source: source ?? null });
     const [decorated] = await this.decorate(userId, [detail]);
     let mealIdeas: MealIdea[] = [];
     if (detail.foodType === 'INGREDIENT') {

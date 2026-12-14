@@ -19,6 +19,9 @@ import {
   RecipeSummaryLite,
   SAVERS_EMAIL,
   SAVERS_KITCHEN,
+  SAVERS_COOKING,
+  SaversCooking,
+  CookingSavings,
   SAVERS_PUSH,
   SAVERS_USERS,
   SaversEmail,
@@ -127,12 +130,27 @@ export class FakeInventoryCache {
   }
 }
 
+/** Stands in for the Track figures (AnalyticsService): records the `since` asked for. */
+export class FakeCooking implements SaversCooking {
+  value: CookingSavings = { potentialSavedMinor: 0, meals: 0 };
+  calls: Array<Date | null> = [];
+  summary(_userId: string, since: Date | null): Promise<CookingSavings> {
+    this.calls.push(since);
+    return Promise.resolve({ ...this.value });
+  }
+  reset(): void {
+    this.value = { potentialSavedMinor: 0, meals: 0 };
+    this.calls = [];
+  }
+}
+
 export interface TestFakes {
   ingredients: FakeIngredientMatcher;
   recipes: FakeRecipeCatalog;
   push: FakePush;
   email: FakeEmail;
   inventoryCache: FakeInventoryCache;
+  cooking: FakeCooking;
 }
 
 /** Stands in for SaversIntegrationsModule: real user reads (Mongo), fake ingredients/recipes. */
@@ -154,6 +172,7 @@ function fakeIntegrations(fakes: TestFakes, extra: Provider[]): DynamicModule {
       { provide: SAVERS_USERS, useClass: SaversUsersAdapter },
       { provide: SAVERS_PUSH, useValue: fakes.push },
       { provide: SAVERS_EMAIL, useValue: fakes.email },
+      { provide: SAVERS_COOKING, useValue: fakes.cooking },
       {
         provide: SAVERS_KITCHEN,
         inject: [getModelToken(UserInventoryItem.name)],
@@ -169,6 +188,7 @@ function fakeIntegrations(fakes: TestFakes, extra: Provider[]): DynamicModule {
       SAVERS_PUSH,
       SAVERS_EMAIL,
       SAVERS_KITCHEN,
+      SAVERS_COOKING,
       ...extra.map((p) => (p as { provide: unknown }).provide),
     ],
   } as DynamicModule;
@@ -209,6 +229,7 @@ export async function createSaversTestApp(opts: CreateAppOptions = {}): Promise<
     push: new FakePush(),
     email: new FakeEmail(),
     inventoryCache: new FakeInventoryCache(),
+    cooking: new FakeCooking(),
   };
   const redisUrl = new URL(process.env.REDIS_URL!);
   let builder = Test.createTestingModule({
@@ -282,6 +303,7 @@ export async function createSaversTestApp(opts: CreateAppOptions = {}): Promise<
       await redis.getClient().flushdb();
       fakes.push.reset();
       fakes.email.reset();
+      fakes.cooking.reset();
       fakes.inventoryCache.refreshed = [];
     },
     async close() {

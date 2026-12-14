@@ -55,8 +55,9 @@ export class CollectionService {
     const recipes = await this.mealIdeas.forIngredientIds(ingredientIds, profile?.country);
     return {
       ready: true,
-      celebrateSavingMinor: saving.savedMinor,
-      currency: saving.currency,
+      // A gift recipient never sees money for the gift (the price could be worked out from it).
+      celebrateSavingMinor: saving.gift ? 0 : saving.savedMinor,
+      currency: saving.gift ? null : saving.currency,
       kitchenAdded: items.map((i) => ({ inventoryItemId: i.inventoryItemId, name: i.name, note: i.note })),
       needsManualAdd: saving.bags > 0,
       receiptAckPending,

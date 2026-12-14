@@ -1,9 +1,15 @@
 import { randomInt } from 'crypto';
 import {
+  SAVERS_ACCOUNT_DELETION,
+  SaversAccountDeletion,
+} from '../savers/common/account-deletion.port';
+import {
   BadRequestException,
+  Inject,
   Injectable,
   InternalServerErrorException,
   Logger,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -50,6 +56,9 @@ export class AuthService {
     private readonly healthProfileModel: Model<HealthProfileDocument>,
     private readonly userEventService: UserEventService,
     private readonly referralAttributionService: ReferralAttributionService,
+    @Optional()
+    @Inject(SAVERS_ACCOUNT_DELETION)
+    private readonly saversDeletion?: SaversAccountDeletion,
   ) {}
 
   private generateAccessToken(userId: string, role: string, sessionId: string) {
@@ -689,6 +698,9 @@ export class AuthService {
     const { email, name } = user;
 
     await this.redis.deleteAllUserSessions(userId);
+
+    // Saveful Savers: anonymise at svforb and remove Savers data first (never throws; retried in the background).
+    await this.saversDeletion?.beforeDelete(userId);
 
     await this.userService.deleteUser(userId);
 

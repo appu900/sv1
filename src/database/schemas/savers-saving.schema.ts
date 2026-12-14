@@ -35,6 +35,8 @@ export class SaversSaving {
   @Prop({ default: 0 }) refundedMinor: number;
   @Prop({ default: 0 }) bags: number;
   @Prop({ default: 0 }) items: number;
+  /** V7: received as a gift (food recipient ≠ purchaser): never counted as the recipient's purchase or spend. */
+  @Prop({ default: false }) gift: boolean;
   @Prop({ type: String, enum: SAVERS_SAVING_STATUSES, default: 'ACTIVE' }) status: (typeof SAVERS_SAVING_STATUSES)[number];
   createdAt?: Date;
   updatedAt?: Date;

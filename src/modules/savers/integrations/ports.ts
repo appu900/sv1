@@ -131,3 +131,22 @@ export interface SaversKitchen {
     orderId: string,
   ): Promise<Array<{ inventoryItemId: string; name: string; ingredientId: string | null; note: string | null }>>;
 }
+
+// ---- V7: cooking savings from Track (My Savings `cooking`) ----
+
+export const SAVERS_COOKING = Symbol('SAVERS_COOKING');
+
+export interface CookingSavings {
+  /** Money saved by cooking, in minor units of the user's own currency. */
+  potentialSavedMinor: number;
+  /** Meals cooked (logged with Make). */
+  meals: number;
+}
+
+export interface SaversCooking {
+  /**
+   * The Track figures as the existing analytics service computes them: `since` null → lifetime totals
+   * (`AnalyticsService.getUserStats`); a date → the same food-saved-event-log sum Track uses for its 30-day view.
+   */
+  summary(userId: string, since: Date | null): Promise<CookingSavings>;
+}

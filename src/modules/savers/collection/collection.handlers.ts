@@ -64,8 +64,8 @@ export class OrderCollectedHandler implements SaversEventHandler {
       const paid = num(d.totalMinor) ?? 0;
       const lineRetail = evLines.reduce((n, l) => n + (l.referencePriceMinor ?? 0) * l.quantity, 0);
       const saved = num(d.savingMinor) ?? Math.max(0, lineRetail - paid);
-      await this.savings.record({
-        userId: recipient.userId,
+      const isGift = !!purchaser && purchaser.userId !== recipient.userId;
+      const base = {
         orderId,
         currency: str(d.currency) ?? state?.currency ?? 'AUD',
         collectedAt,
@@ -82,7 +82,12 @@ export class OrderCollectedHandler implements SaversEventHandler {
         paidMinor: paid,
         savedMinor: saved,
         refundedMinor: state?.refundedMinor ?? 0,
-      });
+      };
+      // The food recipient's record (food received). For a gift it is marked `gift`: My Savings and post-collection
+      // never show its money to the recipient (the price stays hidden), and it is not their purchase (R-GFT-07).
+      await this.savings.record({ ...base, userId: recipient.userId, gift: isGift });
+      // R-GFT-07: spending and savings count once, for the purchaser.
+      if (isGift) await this.savings.record({ ...base, userId: purchaser.userId, gift: false });
       if (!ackRequired || state?.receiptAcknowledgedAt) {
         await this.kitchen.addOrder(recipient.userId, recipient.country, orderId, evLines);
       }

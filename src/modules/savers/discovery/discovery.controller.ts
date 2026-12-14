@@ -7,7 +7,7 @@ import {
   HomeResponseDto,
   OfferParamDto,
   OfferResponseDto,
-  PointQueryDto,
+  OfferQueryDto,
   RequiredPointQueryDto,
 } from './discovery.dto';
 import { DiscoveryService } from './discovery.service';
@@ -49,7 +49,7 @@ export class DiscoveryController {
     description: '`SAVERS_LISTING_NOT_AVAILABLE`: show "This offer is no longer available" (R-DSC-04)',
   })
   @ApiResponse(UPSTREAM_503)
-  offer(@SaversUserId() userId: string, @Param() p: OfferParamDto, @Query() q: PointQueryDto) {
-    return this.discovery.offer(userId, p.id, { lat: q.lat, lng: q.lng });
+  offer(@SaversUserId() userId: string, @Param() p: OfferParamDto, @Query() q: OfferQueryDto) {
+    return this.discovery.offer(userId, p.id, { lat: q.lat, lng: q.lng }, q.source);
   }
 }

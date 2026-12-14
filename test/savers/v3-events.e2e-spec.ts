@@ -132,7 +132,7 @@ describe('V3 events receiver, order notifications, receipt email (e2e)', () => {
         total: '$12.00',
         saving: '$24.00',
         gstLine: 'Includes GST of $1.09',
-        orderUrl: `saveful://savers/orders/${PAID.data.orderId}`,
+        orderUrl: 'https://backend.saveful.app/api/deeplink/savers-orders',
       });
       const state = await t.conn.collection('savers_order_states').findOne({ orderId: PAID.data.orderId });
       expect(state).toMatchObject({ state: 'PAID', reference: 'SV-RBFG0N', totalMinor: 1200, savingMinor: 2400 });

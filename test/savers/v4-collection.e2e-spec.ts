@@ -261,7 +261,25 @@ describe('V4 collection, post-collection, My Kitchen, savings (e2e)', () => {
       expect(await kitchen(friend.userId, 'ord_g1')).toHaveLength(2);
       expect(await kitchen(buyer.userId, 'ord_g1')).toHaveLength(0);
       expect(await saving(friend.userId, 'ord_g1')).toMatchObject({ savedMinor: 2000 });
-      expect(await saving(buyer.userId, 'ord_g1')).toBeNull();
+      // R-GFT-07: money counts once, for the purchaser; the recipient's row is food received, marked as a gift.
+      expect(await saving(friend.userId, 'ord_g1')).toMatchObject({ gift: true });
+      expect(await saving(buyer.userId, 'ord_g1')).toMatchObject({ gift: false, savedMinor: 2000, paidMinor: 1200 });
+      const recipientView = await http
+        .get('/api/savers/orders/ord_g1/post-collection')
+        .set(bearer(friend.token))
+        .expect(200);
+      expect(recipientView.body).toMatchObject({ ready: true, celebrateSavingMinor: 0, currency: null });
+      expect(recipientView.body.kitchenAdded).toHaveLength(2);
+      const buyerView = await http
+        .get('/api/savers/orders/ord_g1/post-collection')
+        .set(bearer(buyer.token))
+        .expect(200);
+      expect(buyerView.body).toMatchObject({
+        ready: true,
+        celebrateSavingMinor: 2000,
+        currency: 'AUD',
+        kitchenAdded: [],
+      });
       expect(t.fakes.push.sent).toEqual([
         expect.objectContaining({
           userId: buyer.userId,

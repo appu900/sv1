@@ -13,6 +13,7 @@ import {
 } from '../svforb/svforb.types';
 import { redactOrderDetail, redactOrderRow } from './order-redaction';
 import { OrderStatusCache } from './order-status-cache';
+import { FunnelService } from '../funnel/funnel.service';
 
 /**
  * V2: checkout and the consumer's orders. A thin proxy to svforb (CONTRACT §C.2–C.5, C.7): svforb owns orders and
@@ -25,6 +26,7 @@ export class OrdersService {
     @Inject(SVFORB_API) private readonly svforb: SvforbApi,
     @Inject(SAVERS_USERS) private readonly users: SaversUsers,
     private readonly statusCache: OrderStatusCache,
+    private readonly funnel: FunnelService,
   ) {}
 
   /**
@@ -36,6 +38,7 @@ export class OrdersService {
     const name = firstName(profile?.name);
     if (!profile || !name) throw accountIncomplete();
     const consumer: SvforbConsumer = { ref: toConsumerRef(userId), name };
+    this.funnel.record(userId, 'CHECKOUT_STARTED', { listingId: body.lines?.[0]?.listingId ?? null });
     return this.svforb.checkout(consumer, idempotencyKey, body);
   }
 

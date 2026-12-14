@@ -18,6 +18,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { PaginationDto } from '../common/pagination';
+import { SAVERS_FUNNEL_SOURCES, SaversFunnelSource } from '../../../database/schemas/savers-funnel-event.schema';
 import {
   DISCOVER_COLLECTIONS,
   DISCOVER_MAX_RADIUS_KM,
@@ -136,6 +137,14 @@ export class DiscoverQueryDto extends RequiredPointQueryDto {
   @IsBoolean()
   favouritesOnly?: boolean;
 
+  @ApiPropertyOptional({
+    enum: SAVERS_FUNNEL_SOURCES,
+    description: 'Analytics only (R-RPT-13): what brought the person here',
+  })
+  @IsOptional()
+  @IsIn(SAVERS_FUNNEL_SOURCES)
+  source?: SaversFunnelSource;
+
   @ApiPropertyOptional({ enum: DISCOVER_SORTS, default: 'NEAREST' })
   @IsOptional()
   @IsIn(DISCOVER_SORTS)
@@ -150,6 +159,17 @@ export class DiscoverQueryDto extends RequiredPointQueryDto {
   @Min(1)
   @Max(100)
   pageSize?: number;
+}
+
+/** C06 query: optional point for the distance, optional analytics source. */
+export class OfferQueryDto extends PointQueryDto {
+  @ApiPropertyOptional({
+    enum: SAVERS_FUNNEL_SOURCES,
+    description: 'Analytics only (R-RPT-13): what brought the person here',
+  })
+  @IsOptional()
+  @IsIn(SAVERS_FUNNEL_SOURCES)
+  source?: SaversFunnelSource;
 }
 
 export class OfferParamDto {

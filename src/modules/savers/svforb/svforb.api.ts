@@ -82,6 +82,9 @@ export interface SvforbApi {
   rateLine(consumer: SvforbConsumer, lineId: string, score: number): Promise<SvforbRating>;
   paymentMethods(consumer: SvforbConsumer): Promise<SvforbPaymentMethod[]>;
   deletePaymentMethod(consumer: SvforbConsumer, paymentMethodId: string): Promise<void>;
+
+  // Account deletion (V7, CONTRACT §C.9): safe to repeat; sent once per call (no key), retried by sv1's own job.
+  anonymiseConsumer(consumer: SvforbConsumer): Promise<{ anonymisedAt: string; cancelledOrders: number }>;
 }
 
 const seg = (v: string) => encodeURIComponent(v);
@@ -316,6 +319,15 @@ export class SvforbApiAdapter implements SvforbApi {
       path: `/internal/savers/payment-methods/${seg(paymentMethodId)}`,
       consumer,
     });
+  }
+
+  async anonymiseConsumer(consumer: SvforbConsumer): Promise<{ anonymisedAt: string; cancelledOrders: number }> {
+    return this.call<{ anonymisedAt: string; cancelledOrders: number }>(
+      'POST',
+      '/internal/savers/consumers/anonymise',
+      consumer,
+      undefined,
+    );
   }
 
   private async call<T>(method: 'POST' | 'PUT', path: string, consumer: SvforbConsumer, body: unknown): Promise<T> {

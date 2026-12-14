@@ -13,6 +13,8 @@ export interface SavingInput {
   paidMinor: number;
   savedMinor: number;
   refundedMinor: number;
+  /** Food recipient ≠ purchaser. */
+  gift?: boolean;
 }
 
 /**
@@ -64,6 +66,7 @@ export class SavingsRepository {
           originalSavedMinor: original.saved,
           bags,
           items,
+          gift: s.gift === true,
           refundedMinor: 0,
           ...applyRefund(original, 0),
         },

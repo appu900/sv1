@@ -11,6 +11,8 @@ import { COPY, PUSH_TYPE } from '../savers-copy';
 import { formatAbn, formatMoney, formatWindow } from '../savers-format';
 import { SaversNotifier } from '../savers-notifier.service';
 import { ConsumerResolver } from './consumer-resolver';
+import { buildEmailDeepLink } from '../../../../common/email/app-deep-links';
+import { FunnelService } from '../../funnel/funnel.service';
 import { date, lines, num, str } from './event-data';
 
 const DEFAULT_TZ = 'Australia/Melbourne';
@@ -30,6 +32,7 @@ export class OrderPaidHandler implements SaversEventHandler {
     private readonly orders: OrderStatesRepository,
     private readonly notifier: SaversNotifier,
     private readonly reminder: CollectionReminderService,
+    private readonly funnel: FunnelService,
   ) {}
 
   async handle(e: SaversEventEnvelope): Promise<HandleResult> {
@@ -59,6 +62,10 @@ export class OrderPaidHandler implements SaversEventHandler {
       paidAt: e.occurredAt ? new Date(e.occurredAt) : new Date(),
     });
     const alreadyFinal = !!before && FINAL_STATES.includes(before.state);
+    // R-RPT-13 ORDER_PAID, once per order (first time sv1 records the payment), at the payment time.
+    if (!before?.paidAt) {
+      await this.funnel.write(user.userId, 'ORDER_PAID', {}, e.occurredAt ? new Date(e.occurredAt) : new Date());
+    }
     const window = start && end ? formatWindow(start, end, tz) : null;
     const deepLink = SAVERS_DEEP_LINK.order(orderId);
 
@@ -89,7 +96,7 @@ export class OrderPaidHandler implements SaversEventHandler {
         saving: (num(d.savingMinor) ?? 0) > 0 ? formatMoney(num(d.savingMinor), currency) : null,
         gstLine:
           receipt.gstRegistered === true ? `Includes GST of ${formatMoney(gstMinor, currency)}` : 'GST not applicable',
-        orderUrl: deepLink,
+        orderUrl: buildEmailDeepLink('savers-orders'),
       });
     }
 

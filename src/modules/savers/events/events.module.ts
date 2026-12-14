@@ -5,6 +5,7 @@ import { SaversDelivery, SaversDeliverySchema } from '../../../database/schemas/
 import { SaversEventReceipt, SaversEventReceiptSchema } from '../../../database/schemas/savers-event-receipt.schema';
 import { SaversOrderStateDoc, SaversOrderStateSchema } from '../../../database/schemas/savers-order-state.schema';
 import { SaversOrdersModule } from '../orders/orders.module';
+import { SaversFunnelModule } from '../funnel/funnel.module';
 import { CollectionReminderService } from './collection-reminder.service';
 import { DeliveriesService } from './deliveries.service';
 import { SaversEventHandlerRegistry } from './event-handlers.registry';
@@ -34,6 +35,7 @@ import { SaversNotifier } from './savers-notifier.service';
 @Module({
   imports: [
     SaversOrdersModule,
+    SaversFunnelModule,
     BullModule.registerQueue({ name: SAVERS_EVENTS_QUEUE }),
     MongooseModule.forFeature([
       { name: SaversEventReceipt.name, schema: SaversEventReceiptSchema },
