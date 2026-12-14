@@ -20,6 +20,7 @@ import {
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/role.decorators';
+import { UserRole } from '../../database/schemas/user.auth.schema';
 import { SubscriptionService } from './subscription.service';
 import { SyncSubscriptionDto } from './dto/sync-subscription.dto';
 import { CancelFeedbackDto } from './dto/cancel-feedback.dto';
@@ -92,7 +93,7 @@ export class SubscriptionController {
 
   @Post('admin/revoke/:userId')
   @UseGuards(RolesGuard)
-  @Roles('admin')
+  @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiJwtRoles('Admin role required to revoke a user subscription.')
   @ApiOperation({

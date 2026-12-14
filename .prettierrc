@@ -1,4 +1,10 @@
 {
   "singleQuote": true,
-  "trailingComma": "all"
+  "trailingComma": "all",
+  "overrides": [
+    {
+      "files": ["src/modules/savers/**/*.ts", "test/savers/**/*.ts", "test/setup-test-env.ts", "scripts/savers/**/*.ts", "scripts/assert-test-db*.ts"],
+      "options": { "printWidth": 120 }
+    }
+  ]
 }
