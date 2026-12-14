@@ -11,6 +11,7 @@ export const PUSH_TYPE = {
   ORDER_CANCELLED: 'savers_order_cancelled',
   ORDER_REFUNDED: 'savers_order_refunded',
   RECALL: 'savers_recall',
+  GIFT_COLLECTED: 'savers_gift_collected',
 } as const;
 
 export const COPY = {
@@ -55,5 +56,11 @@ export const COPY = {
   recall: (productName: string, businessName: string) => ({
     title: 'Important food recall',
     body: clip(`${businessName} has recalled ${productName}. Please don't eat it. Tap for what to do.`),
+  }),
+  giftCollected: (recipientName: string | null, siteName: string | null) => ({
+    title: 'Your gift was collected',
+    body: clip(
+      `${recipientName ?? 'Your friend'} collected the food you sent${siteName ? ` from ${siteName}` : ''}. Thanks for saving good food!`,
+    ),
   }),
 };

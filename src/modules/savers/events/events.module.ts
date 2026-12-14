@@ -18,12 +18,12 @@ import { EventsRecoveryService } from './events-recovery.service';
 import { ConsumerResolver } from './handlers/consumer-resolver';
 import {
   OrderCancelledHandler,
-  OrderCollectedStateHandler,
   OrderNoShowHandler,
   OrderPaidHandler,
   OrderRefundedHandler,
 } from './handlers/order-events.handlers';
 import { RecallIssuedHandler } from './handlers/recall.handler';
+import { OrderLifecycleHooks } from './order-hooks';
 import { OrderStatesRepository } from './order-states.repository';
 import { SaversNotifier } from './savers-notifier.service';
 
@@ -58,8 +58,8 @@ import { SaversNotifier } from './savers-notifier.service';
     OrderNoShowHandler,
     OrderCancelledHandler,
     OrderRefundedHandler,
-    OrderCollectedStateHandler,
     RecallIssuedHandler,
+    OrderLifecycleHooks,
   ],
   exports: [
     SaversEventHandlerRegistry,
@@ -67,6 +67,7 @@ import { SaversNotifier } from './savers-notifier.service';
     OrderStatesRepository,
     ConsumerResolver,
     CollectionReminderService,
+    OrderLifecycleHooks,
   ],
 })
 export class SaversEventsModule implements OnModuleInit {
@@ -77,11 +78,9 @@ export class SaversEventsModule implements OnModuleInit {
     private readonly cancelled: OrderCancelledHandler,
     private readonly refunded: OrderRefundedHandler,
     private readonly recall: RecallIssuedHandler,
-    private readonly collected: OrderCollectedStateHandler,
   ) {}
 
   onModuleInit(): void {
-    for (const h of [this.paid, this.noShow, this.cancelled, this.refunded, this.recall, this.collected])
-      this.registry.register(h);
+    for (const h of [this.paid, this.noShow, this.cancelled, this.refunded, this.recall]) this.registry.register(h);
   }
 }

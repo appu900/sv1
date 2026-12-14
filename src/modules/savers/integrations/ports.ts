@@ -91,3 +91,38 @@ export interface SaversEmail {
   receipt(email: string, data: SaversReceiptEmail): Promise<void>;
   recall(email: string, data: SaversRecallEmail): Promise<void>;
 }
+
+export const SAVERS_KITCHEN = Symbol('SAVERS_KITCHEN');
+
+export interface KitchenLine {
+  lineId: string;
+  name: string;
+  quantity: number;
+  /** Bags get one "check contents" item; items are matched to an ingredient. */
+  isBag: boolean;
+  ingredient: IngredientMatch | null;
+  expiresAt: Date | null;
+  /** 'entered' (use-by printed on the pack) | 'estimated' (best-before). */
+  expiryBasis: 'entered' | 'estimated' | null;
+  storageLocation: 'pantry' | 'fridge';
+  note: string | null;
+}
+
+export interface KitchenAdded {
+  inventoryItemId: string;
+  lineId: string;
+  name: string;
+  ingredientId: string | null;
+  /** false when an earlier delivery already added it (replay). */
+  created: boolean;
+}
+
+export interface SaversKitchen {
+  /** Adds each line to the user's My Kitchen once per (user, order, line); replays add nothing. */
+  addLines(userId: string, country: string | null, orderId: string, lines: KitchenLine[]): Promise<KitchenAdded[]>;
+  /** Items this order added for this user (post-collection screen). */
+  itemsFor(
+    userId: string,
+    orderId: string,
+  ): Promise<Array<{ inventoryItemId: string; name: string; ingredientId: string | null; note: string | null }>>;
+}

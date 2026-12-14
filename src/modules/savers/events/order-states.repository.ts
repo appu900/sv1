@@ -13,6 +13,11 @@ export type OrderStateRow = SaversOrderStateDoc & { _id: Types.ObjectId };
 /** Terminal states: once here, an order never goes back to PAID (late `paid` events only fill in details). */
 export const FINAL_STATES: readonly SaversOrderState[] = ['COLLECTED', 'NO_SHOW', 'CANCELLED', 'REFUNDED'];
 
+export interface CollectedDetails {
+  foodRecipientUserId: Types.ObjectId | null;
+  receiptAckRequired: boolean | null;
+}
+
 export interface PaidDetails {
   purchaserUserId: Types.ObjectId | null;
   reference: string | null;
@@ -41,6 +46,26 @@ export class OrderStatesRepository {
    * and returns the row as it was BEFORE (null = first time sv1 hears of the order).
    */
   async recordPaid(orderId: string, d: PaidDetails): Promise<OrderStateRow | null> {
+    return this.fill(orderId, d);
+  }
+
+  /** "I received my food" (V4). Returns the row after. */
+  async markAcknowledged(orderId: string, at: Date): Promise<OrderStateRow | null> {
+    await this.model.updateOne({ orderId }, { $setOnInsert: { orderId, state: 'PAID' } }, { upsert: true });
+    // Not $min: the stored default is null, and null sorts below every date, so $min would keep null.
+    await this.model.updateOne({ orderId, receiptAcknowledgedAt: null }, { $set: { receiptAcknowledgedAt: at } });
+    return this.find(orderId);
+  }
+
+  async setKitchenAdded(orderId: string, at: Date): Promise<void> {
+    await this.model.updateOne({ orderId, kitchenAddedAt: null }, { $set: { kitchenAddedAt: at } });
+  }
+
+  /**
+   * Fills details only where still empty (any event may come first; none overwrites another). Returns the row as it
+   * was before (null = first time sv1 hears of the order).
+   */
+  async fill(orderId: string, d: Partial<PaidDetails & CollectedDetails>): Promise<OrderStateRow | null> {
     const before = await this.model
       .findOneAndUpdate({ orderId }, { $setOnInsert: { orderId, state: 'PAID' } }, { upsert: true, new: false })
       .lean<OrderStateRow>();

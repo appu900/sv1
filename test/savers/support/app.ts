@@ -2,12 +2,12 @@ import { DynamicModule, Global, INestApplication, Module, Provider, ValidationPi
 import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
-import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
+import { getConnectionToken, getModelToken, MongooseModule } from '@nestjs/mongoose';
 import { PassportModule } from '@nestjs/passport';
 import { Test, TestingModuleBuilder } from '@nestjs/testing';
 import { BullModule } from '@nestjs/bullmq';
 import { randomUUID } from 'crypto';
-import { Connection, Types } from 'mongoose';
+import { Connection, Model, Types } from 'mongoose';
 import { WinstonModule } from 'nest-winston';
 import * as winston from 'winston';
 import { User, UserRole, UserSchema } from '../../../src/database/schemas/user.auth.schema';
@@ -18,6 +18,7 @@ import {
   RECIPE_CATALOG,
   RecipeSummaryLite,
   SAVERS_EMAIL,
+  SAVERS_KITCHEN,
   SAVERS_PUSH,
   SAVERS_USERS,
   SaversEmail,
@@ -29,6 +30,13 @@ import {
 import { saversEventsBodyParser } from '../../../src/modules/savers/events/events-body';
 import { EVENTS_PATH } from '../../../src/modules/savers/events/events.constants';
 import { SaversUsersAdapter } from '../../../src/modules/savers/integrations/users.adapter';
+import { SaversKitchenAdapter } from '../../../src/modules/savers/integrations/kitchen.adapter';
+import {
+  UserInventoryItem,
+  UserInventoryItemDocument,
+  UserInventoryItemSchema,
+} from '../../../src/database/schemas/user-inventory.schema';
+import type { InventoryService } from '../../../src/modules/inventory/inventory.service';
 import { SaversFeaturesModule } from '../../../src/modules/savers/savers-features.module';
 import { RedisModule } from '../../../src/redis/redis.module';
 import { RedisService } from '../../../src/redis/redis.service';
@@ -99,11 +107,21 @@ export class FakeEmail implements SaversEmail {
   }
 }
 
+/** Stands in for InventoryService in the real Savers kitchen adapter: records My Kitchen cache refreshes. */
+export class FakeInventoryCache {
+  refreshed: string[] = [];
+  refreshUserCache(userId: string): Promise<void> {
+    this.refreshed.push(userId);
+    return Promise.resolve();
+  }
+}
+
 export interface TestFakes {
   ingredients: FakeIngredientMatcher;
   recipes: FakeRecipeCatalog;
   push: FakePush;
   email: FakeEmail;
+  inventoryCache: FakeInventoryCache;
 }
 
 /** Stands in for SaversIntegrationsModule: real user reads (Mongo), fake ingredients/recipes. */
@@ -113,13 +131,24 @@ function fakeIntegrations(fakes: TestFakes, extra: Provider[]): DynamicModule {
   class FakeIntegrationsModule {}
   return {
     module: FakeIntegrationsModule,
-    imports: [MongooseModule.forFeature([{ name: User.name, schema: UserSchema }])],
+    imports: [
+      MongooseModule.forFeature([
+        { name: User.name, schema: UserSchema },
+        { name: UserInventoryItem.name, schema: UserInventoryItemSchema },
+      ]),
+    ],
     providers: [
       { provide: INGREDIENT_MATCHER, useValue: fakes.ingredients },
       { provide: RECIPE_CATALOG, useValue: fakes.recipes },
       { provide: SAVERS_USERS, useClass: SaversUsersAdapter },
       { provide: SAVERS_PUSH, useValue: fakes.push },
       { provide: SAVERS_EMAIL, useValue: fakes.email },
+      {
+        provide: SAVERS_KITCHEN,
+        inject: [getModelToken(UserInventoryItem.name)],
+        useFactory: (model: Model<UserInventoryItemDocument>) =>
+          new SaversKitchenAdapter(model, fakes.inventoryCache as unknown as InventoryService),
+      },
       ...extra,
     ],
     exports: [
@@ -128,6 +157,7 @@ function fakeIntegrations(fakes: TestFakes, extra: Provider[]): DynamicModule {
       SAVERS_USERS,
       SAVERS_PUSH,
       SAVERS_EMAIL,
+      SAVERS_KITCHEN,
       ...extra.map((p) => (p as { provide: unknown }).provide),
     ],
   } as DynamicModule;
@@ -167,6 +197,7 @@ export async function createSaversTestApp(opts: CreateAppOptions = {}): Promise<
     recipes: new FakeRecipeCatalog(),
     push: new FakePush(),
     email: new FakeEmail(),
+    inventoryCache: new FakeInventoryCache(),
   };
   const redisUrl = new URL(process.env.REDIS_URL!);
   let builder = Test.createTestingModule({
@@ -240,6 +271,7 @@ export async function createSaversTestApp(opts: CreateAppOptions = {}): Promise<
       await redis.getClient().flushdb();
       fakes.push.reset();
       fakes.email.reset();
+      fakes.inventoryCache.refreshed = [];
     },
     async close() {
       await app.close();

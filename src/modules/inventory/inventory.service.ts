@@ -852,6 +852,11 @@ export class InventoryService {
     if (updates.length) await this.inventoryModel.bulkWrite(updates, { ordered: false });
   }
 
+  /** For writers outside this service (Saveful Savers auto-add): drop the user's My Kitchen caches. */
+  async refreshUserCache(userId: string): Promise<void> {
+    await this.invalidateCache(userId);
+  }
+
   private async invalidateCache(userId: string): Promise<void> {
     try {
       await this.redisService.del(`${this.CACHE_PREFIX}:grouped:v2:${userId}`);

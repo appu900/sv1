@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SaversCollectionModule } from './collection/collection.module';
 import { SaversCommonModule } from './common/savers-common.module';
 import { SaversDiscoveryModule } from './discovery/discovery.module';
 import { SaversEventsModule } from './events/events.module';
@@ -22,6 +23,7 @@ import { SvforbModule } from './svforb/svforb.module';
     SaversPreferencesModule,
     SaversOrdersModule,
     SaversEventsModule,
+    SaversCollectionModule,
   ],
 })
 export class SaversFeaturesModule {}

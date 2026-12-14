@@ -43,6 +43,12 @@ export class SaversOrderStateDoc {
   @Prop({ type: Date, default: null }) collectedAt: Date | null;
   @Prop({ type: Date, default: null }) noShowAt: Date | null;
   @Prop({ type: Date, default: null }) cancelledAt: Date | null;
+  /** V4: who gets the food (accepted gift recipient, else the purchaser). */
+  @Prop({ type: Types.ObjectId, default: null }) foodRecipientUserId: Types.ObjectId | null;
+  /** V4: staff handover → My Kitchen waits for "I received my food". */
+  @Prop({ type: Boolean, default: null }) receiptAckRequired: boolean | null;
+  @Prop({ type: Date, default: null }) receiptAcknowledgedAt: Date | null;
+  @Prop({ type: Date, default: null }) kitchenAddedAt: Date | null;
   /** Highest `totalRefundedMinor` seen (refund events can arrive out of order). */
   @Prop({ type: Number, default: 0 }) refundedMinor: number;
   createdAt?: Date;

@@ -52,6 +52,12 @@ export interface SvforbApi {
     orderId: string,
     idempotencyKey: string,
   ): Promise<{ receiptAckState: string }>;
+  // Collection (V4)
+  redeem(
+    consumer: SvforbConsumer,
+    orderId: string,
+    idempotencyKey: string,
+  ): Promise<{ status: string; collectedAt: string }>;
 }
 
 const seg = (v: string) => encodeURIComponent(v);
@@ -205,6 +211,21 @@ export class SvforbApiAdapter implements SvforbApi {
     const res = await this.http.request<{ receiptAckState: string }>({
       method: 'POST',
       path: `/internal/savers/orders/${seg(orderId)}/acknowledge-receipt`,
+      body: {},
+      consumer,
+      idempotencyKey,
+    });
+    return res.body;
+  }
+
+  async redeem(
+    consumer: SvforbConsumer,
+    orderId: string,
+    idempotencyKey: string,
+  ): Promise<{ status: string; collectedAt: string }> {
+    const res = await this.http.request<{ status: string; collectedAt: string }>({
+      method: 'POST',
+      path: `/internal/savers/orders/${seg(orderId)}/redeem`,
       body: {},
       consumer,
       idempotencyKey,
