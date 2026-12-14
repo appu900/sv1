@@ -17,6 +17,10 @@ export const PUSH_TYPE = {
   GIFT_EXPIRED: 'savers_gift_expired',
   GIFT_REMINDER: 'savers_gift_reminder',
   ISSUE_RESOLVED: 'savers_issue_resolved',
+  OFFER_NEARBY: 'savers_offer_nearby',
+  OFFER_FAVOURITE: 'savers_offer_favourite',
+  OFFER_RESTOCKED: 'savers_offer_restocked',
+  OFFER_NEW_RETAILER: 'savers_offer_new_retailer',
 } as const;
 
 export const COPY = {
@@ -98,4 +102,12 @@ export const COPY = {
         (refund ? `${refund} is being refunded to your card.` : 'Tap to see what we found.'),
     ),
   }),
+  // V6 discovery (marketing; SPEC §9). `offer` = "{name}: {saver price} instead of {usual}. Collect {window}."
+  offerNearby: (business: string, offer: string) => ({
+    title: `${business} has food to save near you`,
+    body: clip(offer),
+  }),
+  offerFavourite: (business: string, offer: string) => ({ title: `New from ${business}`, body: clip(offer) }),
+  offerRestocked: (business: string, offer: string) => ({ title: `Back in stock at ${business}`, body: clip(offer) }),
+  offerNewRetailer: (business: string, offer: string) => ({ title: `New on Saveful: ${business}`, body: clip(offer) }),
 };

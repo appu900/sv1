@@ -60,6 +60,11 @@ export interface SaversPushMessage {
 export interface SaversPush {
   /** `NotificationService.sendToUser`. `NO_DEVICES` when the user has no active push token (not an error). */
   send(userId: string, message: SaversPushMessage): Promise<'SENT' | 'NO_DEVICES'>;
+  /**
+   * V6 fan-out: one message to many users (≤ 500 per call) through NotificationService.send (one notification
+   * document, its own token fan-out queue). `NO_DEVICES` when none of them has an active push token.
+   */
+  sendMany(userIds: string[], message: SaversPushMessage): Promise<'SENT' | 'NO_DEVICES'>;
 }
 
 /** R-ORD-10 receipt, pre-formatted for the template (amounts and times already in the shop's currency/timezone). */

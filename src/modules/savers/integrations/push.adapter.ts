@@ -17,4 +17,23 @@ export class SaversPushAdapter implements SaversPush {
       throw e;
     }
   }
+
+  /** Discovery pushes are marketing: normal priority (order pushes go out as high). */
+  async sendMany(userIds: string[], m: SaversPushMessage): Promise<'SENT' | 'NO_DEVICES'> {
+    if (!userIds.length) return 'NO_DEVICES';
+    try {
+      await this.notifications.send({
+        title: m.title,
+        body: m.body,
+        data: { ...m.data, deepLink: m.deepLink },
+        deepLink: m.deepLink,
+        targetUserIds: userIds,
+        priority: 'normal',
+      });
+      return 'SENT';
+    } catch (e) {
+      if (e instanceof BadRequestException) return 'NO_DEVICES';
+      throw e;
+    }
+  }
 }

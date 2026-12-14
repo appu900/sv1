@@ -70,8 +70,19 @@ export class FakePush implements SaversPush {
     this.sent.push({ userId, ...m });
     return Promise.resolve('SENT');
   }
+  /** V6 fan-out calls, one per batch. */
+  batches: Array<{ userIds: string[] } & SaversPushMessage> = [];
+  sendMany(userIds: string[], m: SaversPushMessage): Promise<'SENT' | 'NO_DEVICES'> {
+    if (this.failNext > 0) {
+      this.failNext--;
+      return Promise.reject(new Error('push provider down'));
+    }
+    this.batches.push({ userIds: [...userIds], ...m });
+    return Promise.resolve('SENT');
+  }
   reset(): void {
     this.sent = [];
+    this.batches = [];
     this.noDevices.clear();
     this.failNext = 0;
   }

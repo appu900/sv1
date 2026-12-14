@@ -7,6 +7,7 @@ import { SaversFavouritesModule } from './favourites/favourites.module';
 import { SaversFeedbackModule } from './feedback/feedback.module';
 import { SaversInvitesModule } from './invites/invites.module';
 import { SaversLocationsModule } from './locations/locations.module';
+import { SaversNearbyModule } from './nearby/nearby.module';
 import { SaversOrdersModule } from './orders/orders.module';
 import { SaversPaymentMethodsModule } from './payment-methods/payment-methods.module';
 import { SaversPreferencesModule } from './preferences/preferences.module';
@@ -30,6 +31,7 @@ import { SvforbModule } from './svforb/svforb.module';
     SaversInvitesModule,
     SaversFeedbackModule,
     SaversPaymentMethodsModule,
+    SaversNearbyModule,
   ],
 })
 export class SaversFeaturesModule {}
