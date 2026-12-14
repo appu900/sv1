@@ -40,5 +40,7 @@ import { SqsModule } from 'src/sqs/sqs.module';
   ],
   controllers: [IngredientsController],
   providers: [IngredientsService],
+  // Saveful Savers: offer meal ideas (V1) and My Kitchen auto-add (V4) resolve names with findExistingByName.
+  exports: [IngredientsService],
 })
 export class IngredientsModule {}

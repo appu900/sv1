@@ -1,0 +1,84 @@
+import { Injectable } from '@nestjs/common';
+import { SvforbHttpClient } from './svforb-http.client';
+import {
+  SvforbCard,
+  SvforbConsumer,
+  SvforbDiscoverQuery,
+  SvforbOfferDetail,
+  SvforbPage,
+  SvforbSiteBatchRow,
+} from './svforb.types';
+
+/** DI token for the svforb port. Feature services depend on `SvforbApi`, never on the adapter class. */
+export const SVFORB_API = Symbol('SVFORB_API');
+
+/** Every svforb internal route sv1 uses (CONTRACT §C), one method each. */
+export interface SvforbApi {
+  discover(query: SvforbDiscoverQuery): Promise<SvforbPage<SvforbCard>>;
+  listing(listingId: string, point?: { lat?: number; lng?: number }): Promise<SvforbOfferDetail>;
+  sitesBatch(siteRefs: string[], point?: { lat?: number; lng?: number }): Promise<{ rows: SvforbSiteBatchRow[] }>;
+}
+
+const seg = (v: string) => encodeURIComponent(v);
+
+@Injectable()
+export class SvforbApiAdapter implements SvforbApi {
+  constructor(private readonly http: SvforbHttpClient) {}
+
+  /** Not consumer-scoped: the shared discover cache must not depend on who asks (S6: leave consumer headers off). */
+  async discover(query: SvforbDiscoverQuery): Promise<SvforbPage<SvforbCard>> {
+    const { lat, lng, radiusKm, q, kind, categories, foodType, businessTypes, collection } = query;
+    const { maxPriceMinor, minSavingPct, useBy, dietary, siteRefs, sort, page, pageSize } = query;
+    const res = await this.http.request<SvforbPage<SvforbCard>>({
+      method: 'GET',
+      path: '/internal/savers/discover',
+      query: {
+        lat,
+        lng,
+        radiusKm,
+        q,
+        kind,
+        categories,
+        foodType,
+        businessTypes,
+        collection,
+        maxPriceMinor,
+        minSavingPct,
+        useBy,
+        dietary,
+        siteRefs,
+        sort,
+        page,
+        pageSize,
+      },
+    });
+    return res.body;
+  }
+
+  async listing(listingId: string, point?: { lat?: number; lng?: number }): Promise<SvforbOfferDetail> {
+    const res = await this.http.request<SvforbOfferDetail>({
+      method: 'GET',
+      path: `/internal/savers/listings/${seg(listingId)}`,
+      query: { lat: point?.lat, lng: point?.lng },
+    });
+    return res.body;
+  }
+
+  async sitesBatch(
+    siteRefs: string[],
+    point?: { lat?: number; lng?: number },
+  ): Promise<{ rows: SvforbSiteBatchRow[] }> {
+    const body: Record<string, unknown> = { siteRefs };
+    if (point?.lat !== undefined && point?.lng !== undefined) Object.assign(body, { lat: point.lat, lng: point.lng });
+    // POST without side effects: retried like a GET would be is NOT allowed by the rules (no Idempotency-Key), so
+    // it is sent once; favourites fall back to "unavailable" rows if it fails.
+    const res = await this.http.request<{ rows: SvforbSiteBatchRow[] }>({
+      method: 'POST',
+      path: '/internal/savers/sites/batch',
+      body,
+    });
+    return res.body;
+  }
+}
+
+export type { SvforbConsumer };

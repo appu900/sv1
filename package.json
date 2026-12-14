@@ -47,7 +47,8 @@
     "analytics:subscriptions:rebuild": "ts-node --transpile-only -r tsconfig-paths/register scripts/rebuild-subscription-analytics.ts",
     "test:db:assert": "dotenv -e .env.test -o -- ts-node --transpile-only scripts/assert-test-db.ts",
     "test:savers": "npm run test:db:assert && jest -c test/jest-savers.json --runInBand",
-    "test:savers:e2e": "npm run test:db:assert && jest -c test/jest-e2e-savers.json --runInBand"
+    "test:savers:e2e": "npm run test:db:assert && jest -c test/jest-e2e-savers.json --runInBand",
+    "savers:fixtures:write": "npm run test:db:assert && ts-node --transpile-only scripts/savers/fixtures-write.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.958.0",

@@ -1,0 +1,23 @@
+import { Module } from '@nestjs/common';
+import { SaversCommonModule } from './common/savers-common.module';
+import { SaversDiscoveryModule } from './discovery/discovery.module';
+import { SaversFavouritesModule } from './favourites/favourites.module';
+import { SaversLocationsModule } from './locations/locations.module';
+import { SaversPreferencesModule } from './preferences/preferences.module';
+import { SvforbModule } from './svforb/svforb.module';
+
+/**
+ * Every Savers feature, without the adapters to the rest of sv1 (SaversIntegrationsModule). e2e specs import this
+ * plus fake integrations; the app imports SaversModule (this + the real adapters).
+ */
+@Module({
+  imports: [
+    SaversCommonModule,
+    SvforbModule,
+    SaversFavouritesModule,
+    SaversDiscoveryModule,
+    SaversLocationsModule,
+    SaversPreferencesModule,
+  ],
+})
+export class SaversFeaturesModule {}
