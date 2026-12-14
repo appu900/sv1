@@ -32,7 +32,7 @@ Read before any milestone: `docs/savers/SPEC.md` (§6–§9, §14), `ARCHITECTUR
 
 | # | Milestone | Needs svforb | Unblocks | Status |
 |---|---|---|---|---|
-| V0 | Safety, Docker Mongo, test harness, flag, two small fixes | — | everything | ☐ |
+| V0 | Safety, Docker Mongo, test harness, flag, two small fixes | — | everything | ✅ 2026-12-14 (`2e52625`) |
 | V1 | `SvforbClient` (HMAC), discovery & offer proxy, favourites, locations, preferences | S6 | app A1–A3 | ☐ |
 | V2 | Checkout, payment status, order views, cancel, acknowledge receipt | S7, S8, S9 | app A4–A6 | ☐ |
 | V3 | Events receiver + order notifications + receipt email | S6–S9 | app push | ☐ |
