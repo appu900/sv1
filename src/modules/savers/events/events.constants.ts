@@ -28,3 +28,9 @@ export const SAVERS_DEEP_LINK = {
   order: (orderId: string) => `saveful://savers/orders/${encodeURIComponent(orderId)}`,
   offer: (listingId: string) => `saveful://savers/offer/${encodeURIComponent(listingId)}`,
 };
+
+/** V8 alerts: an event handled more than 2 min after it happened; a failed event job still failed after 10 min. */
+export const EVENT_LAG_ALERT_MS = 2 * 60_000;
+export const FAILED_JOB_ALERT_AFTER_MS = 10 * 60_000;
+/** Failed jobs older than this are left to the `SAVERS_EVENT_FAILED` alert already raised (and the receipt row). */
+export const FAILED_JOB_ALERT_WINDOW_MS = 24 * 3600_000;

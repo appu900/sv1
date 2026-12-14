@@ -262,6 +262,9 @@ export async function createSaversTestApp(opts: CreateAppOptions = {}): Promise<
   app.setGlobalPrefix('api');
   app.useGlobalPipes(new ValidationPipe({ transform: true, forbidNonWhitelisted: false, whitelist: true }));
   await app.init();
+  // Listen on 127.0.0.1 ourselves: supertest would otherwise listen on [::]:<random> and connect to 127.0.0.1:<port>,
+  // which on macOS can reach another local process that holds the same IPv4 port (a stray 404 in the middle of a test).
+  await app.listen(0, '127.0.0.1');
 
   const conn = app.get<Connection>(getConnectionToken());
   const redis = app.get(RedisService);

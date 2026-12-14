@@ -59,3 +59,5 @@ export type SaversOrderStateDocument = HydratedDocument<SaversOrderStateDoc>;
 export const SaversOrderStateSchema = SchemaFactory.createForClass(SaversOrderStateDoc);
 SaversOrderStateSchema.index({ orderId: 1 }, { unique: true });
 SaversOrderStateSchema.index({ purchaserUserId: 1, createdAt: -1 });
+// Account deletion (V7) nulls the recipient id: sparse, only gift / nominee orders carry it.
+SaversOrderStateSchema.index({ foodRecipientUserId: 1 }, { sparse: true });

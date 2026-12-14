@@ -52,6 +52,24 @@ export function assertTestEnvironment(env: NodeJS.ProcessEnv = process.env): voi
   if (!env.REDIS_URL && env.REDIS_HOST && !LOCAL_HOSTS.has(env.REDIS_HOST)) {
     throw new UnsafeDatabaseError('REDIS_HOST must be localhost or 127.0.0.1');
   }
+  assertLocalTelemetry(env);
+}
+
+/**
+ * src/instrumentation.ts exports traces and logs to the PRODUCTION OpenTelemetry collector when the endpoints are
+ * empty, so a local run must point both endpoints at this machine.
+ */
+export function assertLocalTelemetry(env: NodeJS.ProcessEnv = process.env): void {
+  for (const key of ['OTEL_EXPORTER_OTLP_ENDPOINT', 'OTEL_EXPORTER_OTLP_LOGS_ENDPOINT']) {
+    let host = '';
+    try {
+      host = new URL(env[key] ?? '').hostname;
+    } catch {
+      /* empty or invalid → refused below */
+    }
+    if (!LOCAL_HOSTS.has(host))
+      throw new UnsafeDatabaseError(`${key} must be set to a local URL (empty means the production collector)`);
+  }
 }
 
 if (require.main === module) {

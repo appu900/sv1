@@ -8,7 +8,7 @@ import { SaversEventEnvelope } from './event-envelope';
 import { SaversEventHandlerRegistry } from './event-handlers.registry';
 import { EventReceiptsRepository } from './event-receipts.repository';
 import { EventsRecoveryService } from './events-recovery.service';
-import { EVENT_WORKER_CONCURRENCY, JOB, SAVERS_EVENTS_QUEUE } from './events.constants';
+import { EVENT_LAG_ALERT_MS, EVENT_WORKER_CONCURRENCY, JOB, SAVERS_EVENTS_QUEUE } from './events.constants';
 
 export class SaversDisabledError extends Error {
   name = 'SaversDisabledError';
@@ -76,6 +76,7 @@ export class SaversEventsProcessor extends WorkerHost {
         result.status === 'SKIPPED' ? result.reason : null,
         new Date(),
       );
+      this.checkLag(eventId, row.type, row.occurredAt ?? null);
       return result.status;
     } catch (e) {
       const err = e as Error;
@@ -94,6 +95,18 @@ export class SaversEventsProcessor extends WorkerHost {
       );
       throw e;
     }
+  }
+
+  /** V8 alert: occurredAt → handled above 2 min (svforb outbox behind, sv1 queue backed up, or Savers was off). */
+  checkLag(eventId: string, type: string, occurredAt: Date | null, now = new Date()): number | null {
+    if (!occurredAt) return null;
+    const lagMs = now.getTime() - occurredAt.getTime();
+    if (lagMs > EVENT_LAG_ALERT_MS) {
+      this.logger.warn(
+        JSON.stringify({ msg: 'savers event handled late', eventId, type, lagMs, alert: 'SAVERS_EVENT_LAG' }),
+      );
+    }
+    return lagMs;
   }
 
   /** Any event about an order makes the C10 status cache (V2) stale. */

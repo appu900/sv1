@@ -1,4 +1,10 @@
-import { assertTestEnvironment, assertTestMongo, effectiveDbName, UnsafeDatabaseError } from './assert-test-db';
+import {
+  assertLocalTelemetry,
+  assertTestEnvironment,
+  assertTestMongo,
+  effectiveDbName,
+  UnsafeDatabaseError,
+} from './assert-test-db';
 
 describe('assert-test-db (V0 guard)', () => {
   it('accepts the local Docker test database', () => {
@@ -36,5 +42,18 @@ describe('assert-test-db (V0 guard)', () => {
   it('the setup file has loaded .env.test (this run is against the local test DB)', () => {
     expect(() => assertTestEnvironment(process.env)).not.toThrow();
     expect(process.env.MONGODB_DBNAME).toBe('sv1_test');
+  });
+
+  describe('assertLocalTelemetry (instrumentation.ts defaults to the production collector)', () => {
+    const ok = {
+      OTEL_EXPORTER_OTLP_ENDPOINT: 'http://127.0.0.1:9',
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'http://localhost:9',
+    };
+    it('accepts local endpoints', () => expect(() => assertLocalTelemetry(ok)).not.toThrow());
+    it.each([
+      [{ ...ok, OTEL_EXPORTER_OTLP_ENDPOINT: '' }],
+      [{ ...ok, OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: undefined }],
+      [{ ...ok, OTEL_EXPORTER_OTLP_ENDPOINT: 'http://3.108.206.237:4318' }],
+    ])('refuses %j', (env) => expect(() => assertLocalTelemetry(env)).toThrow(UnsafeDatabaseError));
   });
 });

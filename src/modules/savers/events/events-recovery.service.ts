@@ -6,6 +6,8 @@ import { EventReceiptsRepository } from './event-receipts.repository';
 import { EVENT_JOB_OPTS } from './events-ingest.service';
 import {
   eventJobId,
+  FAILED_JOB_ALERT_AFTER_MS,
+  FAILED_JOB_ALERT_WINDOW_MS,
   JOB,
   RECOVERY_AFTER_MS,
   RECOVERY_EVERY_MS,
@@ -35,8 +37,9 @@ export class EventsRecoveryService implements OnApplicationBootstrap {
     }
   }
 
-  async sweep(now = new Date()): Promise<{ requeued: number }> {
+  async sweep(now = new Date()): Promise<{ requeued: number; failedJobs?: number }> {
     if (!this.config.enabled) return { requeued: 0 };
+    const failedJobs = await this.alertFailedJobs(now);
     let requeued = 0;
     try {
       const ids = await this.receipts.stalePending(new Date(now.getTime() - RECOVERY_AFTER_MS));
@@ -61,6 +64,33 @@ export class EventsRecoveryService implements OnApplicationBootstrap {
     }
     if (requeued)
       this.logger.warn(JSON.stringify({ msg: 'savers events requeued', requeued, alert: 'SAVERS_EVENTS_STUCK' }));
-    return { requeued };
+    return { requeued, failedJobs };
+  }
+
+  /**
+   * V8 alert `SAVERS_EVENTS_FAILED_JOBS`: event jobs that failed more than 10 min ago (and within the last day) and are
+   * still failed. Raised on every sweep (5 min) until they are retried or removed. Never throws.
+   */
+  async alertFailedJobs(now = new Date()): Promise<number> {
+    try {
+      const failed = await this.queue.getFailed(0, 499);
+      const old = failed.filter((j) => {
+        const at = j?.finishedOn ?? j?.timestamp ?? 0;
+        return (
+          j?.name === JOB.EVENT &&
+          at <= now.getTime() - FAILED_JOB_ALERT_AFTER_MS &&
+          at > now.getTime() - FAILED_JOB_ALERT_WINDOW_MS
+        );
+      }).length;
+      if (old > 0) {
+        this.logger.error(
+          JSON.stringify({ msg: 'savers event jobs failed', failedJobs: old, alert: 'SAVERS_EVENTS_FAILED_JOBS' }),
+        );
+      }
+      return old;
+    } catch (e) {
+      this.logger.warn(JSON.stringify({ msg: 'savers failed-jobs check failed', error: (e as Error).name }));
+      return 0;
+    }
   }
 }
