@@ -12,6 +12,11 @@ export const PUSH_TYPE = {
   ORDER_REFUNDED: 'savers_order_refunded',
   RECALL: 'savers_recall',
   GIFT_COLLECTED: 'savers_gift_collected',
+  GIFT_ACCEPTED: 'savers_gift_accepted',
+  GIFT_DECLINED: 'savers_gift_declined',
+  GIFT_EXPIRED: 'savers_gift_expired',
+  GIFT_REMINDER: 'savers_gift_reminder',
+  ISSUE_RESOLVED: 'savers_issue_resolved',
 } as const;
 
 export const COPY = {
@@ -61,6 +66,36 @@ export const COPY = {
     title: 'Your gift was collected',
     body: clip(
       `${recipientName ?? 'Your friend'} collected the food you sent${siteName ? ` from ${siteName}` : ''}. Thanks for saving good food!`,
+    ),
+  }),
+  // V5 gifts (R-GFT-05/06) and problem reports (R-ORD-34)
+  giftAccepted: (recipientName: string | null, siteName: string | null) => ({
+    title: 'Your gift was claimed',
+    body: clip(
+      `${recipientName ?? 'Your friend'} claimed the food you sent${siteName ? ` from ${siteName}` : ''}. We'll let you know when it's collected.`,
+    ),
+  }),
+  giftDeclined: (recipientName: string | null) => ({
+    title: 'Your gift was declined',
+    body: clip(
+      `${recipientName ?? 'Your friend'} can't collect the food you sent. Send it to someone else or collect it yourself.`,
+    ),
+  }),
+  giftExpired: (siteName: string | null) => ({
+    title: "Your gift wasn't claimed",
+    body: clip(`The food you sent${siteName ? ` from ${siteName}` : ''} wasn't claimed before collection closed.`),
+  }),
+  giftReminder: (siteName: string | null) => ({
+    title: "Your gift hasn't been claimed yet",
+    body: clip(
+      `Collection${siteName ? ` at ${siteName}` : ''} opens in an hour. Remind them, send it to someone else, or collect it yourself.`,
+    ),
+  }),
+  issueResolved: (siteName: string | null, refund: string | null) => ({
+    title: 'Problem report outcome',
+    body: clip(
+      `We've looked into the problem you reported with your order${siteName ? ` from ${siteName}` : ''}. ` +
+        (refund ? `${refund} is being refunded to your card.` : 'Tap to see what we found.'),
     ),
   }),
 };

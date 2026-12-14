@@ -16,6 +16,16 @@ import {
   SvforbOfferDetail,
   SvforbPage,
   SvforbSiteBatchRow,
+  SvforbInvite,
+  SvforbInviteAccept,
+  SvforbInviteCreateRequest,
+  SvforbInviteResolve,
+  SvforbInviteStatus,
+  SvforbIssue,
+  SvforbIssueCreateRequest,
+  SvforbPaymentMethod,
+  SvforbPresign,
+  SvforbRating,
 } from './svforb.types';
 
 /** DI token for the svforb port. Feature services depend on `SvforbApi`, never on the adapter class. */
@@ -58,6 +68,20 @@ export interface SvforbApi {
     orderId: string,
     idempotencyKey: string,
   ): Promise<{ status: string; collectedAt: string }>;
+
+  // Invites (V5). No Idempotency-Key exists for these (C.6), so the client sends each POST once.
+  createInvite(consumer: SvforbConsumer, orderId: string, body: SvforbInviteCreateRequest): Promise<SvforbInvite>;
+  revokeInvite(consumer: SvforbConsumer, inviteId: string): Promise<SvforbInviteStatus>;
+  resolveInvite(consumer: SvforbConsumer, token: string): Promise<SvforbInviteResolve>;
+  acceptInvite(consumer: SvforbConsumer, token: string): Promise<SvforbInviteAccept>;
+  declineInvite(consumer: SvforbConsumer, token: string): Promise<SvforbInviteStatus>;
+
+  // Issues, photo uploads, ratings, saved cards (V5)
+  createIssue(consumer: SvforbConsumer, orderId: string, body: SvforbIssueCreateRequest): Promise<SvforbIssue>;
+  presignUpload(consumer: SvforbConsumer, contentType: string): Promise<SvforbPresign>;
+  rateLine(consumer: SvforbConsumer, lineId: string, score: number): Promise<SvforbRating>;
+  paymentMethods(consumer: SvforbConsumer): Promise<SvforbPaymentMethod[]>;
+  deletePaymentMethod(consumer: SvforbConsumer, paymentMethodId: string): Promise<void>;
 }
 
 const seg = (v: string) => encodeURIComponent(v);
@@ -230,6 +254,72 @@ export class SvforbApiAdapter implements SvforbApi {
       consumer,
       idempotencyKey,
     });
+    return res.body;
+  }
+
+  async createInvite(
+    consumer: SvforbConsumer,
+    orderId: string,
+    body: SvforbInviteCreateRequest,
+  ): Promise<SvforbInvite> {
+    return this.call<SvforbInvite>('POST', `/internal/savers/orders/${seg(orderId)}/invites`, consumer, body);
+  }
+
+  async revokeInvite(consumer: SvforbConsumer, inviteId: string): Promise<SvforbInviteStatus> {
+    return this.call<SvforbInviteStatus>('POST', `/internal/savers/invites/${seg(inviteId)}/revoke`, consumer, {});
+  }
+
+  /** The token travels in the query (C.6). The client logs paths without queries, so it is never logged. */
+  async resolveInvite(consumer: SvforbConsumer, token: string): Promise<SvforbInviteResolve> {
+    const res = await this.http.request<SvforbInviteResolve>({
+      method: 'GET',
+      path: '/internal/savers/invites/resolve',
+      query: { token },
+      consumer,
+    });
+    return res.body;
+  }
+
+  async acceptInvite(consumer: SvforbConsumer, token: string): Promise<SvforbInviteAccept> {
+    return this.call<SvforbInviteAccept>('POST', '/internal/savers/invites/accept', consumer, { token });
+  }
+
+  async declineInvite(consumer: SvforbConsumer, token: string): Promise<SvforbInviteStatus> {
+    return this.call<SvforbInviteStatus>('POST', '/internal/savers/invites/decline', consumer, { token });
+  }
+
+  async createIssue(consumer: SvforbConsumer, orderId: string, body: SvforbIssueCreateRequest): Promise<SvforbIssue> {
+    return this.call<SvforbIssue>('POST', `/internal/savers/orders/${seg(orderId)}/issues`, consumer, body);
+  }
+
+  async presignUpload(consumer: SvforbConsumer, contentType: string): Promise<SvforbPresign> {
+    return this.call<SvforbPresign>('POST', '/internal/savers/uploads/presign', consumer, { contentType });
+  }
+
+  /** PUT replaces the score, but the client retries only GETs and keyed POSTs, so it is sent once. */
+  async rateLine(consumer: SvforbConsumer, lineId: string, score: number): Promise<SvforbRating> {
+    return this.call<SvforbRating>('PUT', `/internal/savers/order-lines/${seg(lineId)}/rating`, consumer, { score });
+  }
+
+  async paymentMethods(consumer: SvforbConsumer): Promise<SvforbPaymentMethod[]> {
+    const res = await this.http.request<SvforbPaymentMethod[]>({
+      method: 'GET',
+      path: '/internal/savers/payment-methods',
+      consumer,
+    });
+    return Array.isArray(res.body) ? res.body : [];
+  }
+
+  async deletePaymentMethod(consumer: SvforbConsumer, paymentMethodId: string): Promise<void> {
+    await this.http.request<null>({
+      method: 'DELETE',
+      path: `/internal/savers/payment-methods/${seg(paymentMethodId)}`,
+      consumer,
+    });
+  }
+
+  private async call<T>(method: 'POST' | 'PUT', path: string, consumer: SvforbConsumer, body: unknown): Promise<T> {
+    const res = await this.http.request<T>({ method, path, body, consumer });
     return res.body;
   }
 }

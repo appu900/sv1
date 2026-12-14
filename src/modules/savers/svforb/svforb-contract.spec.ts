@@ -1,4 +1,5 @@
 import { fixture } from '../../../../test/savers/support/fixtures';
+import { UPLOAD_ID } from './svforb.types';
 
 /**
  * Contract check (TESTING §5): the svforb fixtures (written by svforb's own contract specs from real responses) must
@@ -235,7 +236,113 @@ export const SVFORB_CONTRACT: Array<[string, (fx: Json) => void]> = [
       expect(keys(fx.response200)).toEqual(['receiptAckState']);
     },
   ],
+  // V4
+  [
+    'internal/redeem.json',
+    (fx) => {
+      expect(keys(fx.response200)).toEqual(['collectedAt', 'status']);
+    },
+  ],
+  // V5
+  [
+    'internal/invites-create.json',
+    (fx) => {
+      expect(keys(fx.request)).toEqual(['kind', 'message', 'recipientName']);
+      for (const k of ['response201', 'response201Nominee']) {
+        expect(keys(fx[k])).toEqual(['expiresAt', 'inviteId', 'kind', 'url']);
+      }
+    },
+  ],
+  [
+    'internal/invites-revoke.json',
+    (fx) => {
+      expect(keys(fx.response200)).toEqual(['inviteId', 'status']);
+    },
+  ],
+  [
+    'internal/invites-decline.json',
+    (fx) => {
+      expect(keys(fx.request)).toEqual(['token']);
+      expect(keys(fx.response200)).toEqual(['inviteId', 'status']);
+    },
+  ],
+  [
+    'internal/invites-accept.json',
+    (fx) => {
+      expect(keys(fx.request)).toEqual(['token']);
+      expect(keys(fx.response200)).toEqual(['orderId', 'role']);
+    },
+  ],
+  [
+    'internal/invites-resolve.json',
+    (fx) => {
+      for (const k of ['response200', 'response200Nominee']) {
+        const r = fx[k] as Json;
+        expect(keys(r)).toEqual(INVITE_RESOLVE_KEYS);
+        expect(keys(r.site)).toEqual(['address', 'businessName', 'collectionInstructions', 'lat', 'lng', 'name']);
+        for (const l of r.lines as Json[]) expect(keys(l)).toEqual(INVITE_LINE_KEYS);
+        // R-GFT-03: svforb itself sends no money on the landing
+        expect(JSON.stringify(r)).not.toMatch(/Minor"|"currency"/);
+      }
+    },
+  ],
+  [
+    'internal/issues-create.json',
+    (fx) => {
+      expect(keys(fx.response200)).toEqual(['id', 'orderId', 'reason', 'reportedAt', 'status']);
+    },
+  ],
+  [
+    'internal/uploads-presign.json',
+    (fx) => {
+      expect(keys(fx.response200)).toEqual(['uploadId', 'uploadUrl']);
+      expect(fx.response200).toMatchObject({ uploadId: expect.stringMatching(UPLOAD_ID) });
+    },
+  ],
+  [
+    'internal/rating.json',
+    (fx) => {
+      expect(keys(fx.request)).toEqual(['score']);
+      expect(keys(fx.response200)).toEqual(['lineId', 'score']);
+    },
+  ],
+  [
+    'internal/payment-methods.json',
+    (fx) => {
+      for (const c of fx.response200 as Json[]) {
+        expect(keys(c)).toEqual(['brand', 'expMonth', 'expYear', 'id', 'last4']);
+      }
+    },
+  ],
 ];
+
+const INVITE_RESOLVE_KEYS = [
+  'inviteId',
+  'kind',
+  'status',
+  'senderName',
+  'recipientName',
+  'message',
+  'orderReference',
+  'collectionStart',
+  'collectionEnd',
+  'siteTimezone',
+  'expiresAt',
+  'site',
+  'lines',
+].sort();
+const INVITE_LINE_KEYS = [
+  'name',
+  'quantity',
+  'kind',
+  'foodType',
+  'categoryKey',
+  'allergens',
+  'mayContainAllergens',
+  'dietary',
+  'foodDateType',
+  'foodDate',
+].sort();
 
 /** Every `data` field a V3+ handler reads must be in svforb's event fixtures (CONTRACT §F). */
 export const EVENT_FIELDS: Record<string, string[]> = {
@@ -270,6 +377,9 @@ export const EVENT_FIELDS: Record<string, string[]> = {
   'savers.order.no_show': ['orderId', 'purchaserRef'],
   'savers.order.cancelled': ['orderId', 'purchaserRef', 'by', 'reason', 'refundMinor'],
   'savers.order.refunded': ['orderId', 'purchaserRef', 'refundMinor', 'totalRefundedMinor', 'partial'],
+  'savers.gift.updated': ['orderId', 'purchaserRef', 'recipientRef', 'state'],
+  'savers.gift.reminder_due': ['orderId', 'purchaserRef'],
+  'savers.issue.updated': ['issueId', 'orderId', 'purchaserRef', 'status'],
   'savers.recall.issued': [
     'recallId',
     'orderIds',

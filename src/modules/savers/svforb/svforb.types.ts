@@ -254,3 +254,129 @@ export interface SvforbCancelResult {
   refundMinor: number;
   currency: string;
 }
+
+// ---- Invites: nominees and gifts (CONTRACT §C.6) ----
+
+export type InviteKind = 'NOMINEE' | 'GIFT';
+export const INVITE_KINDS: readonly InviteKind[] = ['NOMINEE', 'GIFT'];
+/** 32 random bytes, base64url (43 chars) today; allow some room without accepting anything that is not base64url. */
+export const INVITE_TOKEN = /^[A-Za-z0-9_-]{16,128}$/;
+export const INVITE_RECIPIENT_NAME_MAX = 80;
+export const INVITE_MESSAGE_MAX = 150;
+
+export interface SvforbInviteCreateRequest {
+  kind: InviteKind;
+  recipientName?: string;
+  message?: string;
+}
+
+export interface SvforbInvite {
+  inviteId: string;
+  kind: InviteKind;
+  url: string;
+  expiresAt: string;
+}
+
+export interface SvforbInviteStatus {
+  inviteId: string;
+  status: string;
+}
+
+export interface SvforbInviteSite {
+  name: string;
+  businessName: string;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+  collectionInstructions: string | null;
+}
+
+export interface SvforbInviteLine {
+  name: string;
+  quantity: number;
+  kind: ProductKind;
+  foodType: FoodType;
+  categoryKey: string | null;
+  allergens: string[];
+  mayContainAllergens: boolean;
+  dietary: string[];
+  foodDateType: FoodDateType;
+  foodDate: string | null;
+}
+
+/** C09 landing. svforb sends no money for either kind; sv1 re-builds it field by field so none can slip through. */
+export interface SvforbInviteResolve {
+  inviteId: string;
+  kind: InviteKind;
+  status: 'READY' | 'ACCEPTED';
+  senderName: string | null;
+  recipientName: string | null;
+  message: string | null;
+  orderReference: string;
+  collectionStart: string;
+  collectionEnd: string;
+  siteTimezone: string;
+  expiresAt: string;
+  site: SvforbInviteSite;
+  lines: SvforbInviteLine[];
+}
+
+export interface SvforbInviteAccept {
+  orderId: string;
+  role: 'NOMINEE' | 'GIFT_RECIPIENT';
+}
+
+// ---- Issues, photo uploads, ratings (CONTRACT §C issues / presign, C.8) ----
+
+export type IssueReason =
+  | 'NOT_AS_DESCRIBED'
+  | 'MISSING_ITEMS'
+  | 'QUALITY_OR_SAFETY'
+  | 'SHOP_CLOSED_OR_NOT_FOUND'
+  | 'OTHER';
+export const ISSUE_REASONS: readonly IssueReason[] = [
+  'NOT_AS_DESCRIBED',
+  'MISSING_ITEMS',
+  'QUALITY_OR_SAFETY',
+  'SHOP_CLOSED_OR_NOT_FOUND',
+  'OTHER',
+];
+export const ISSUE_DETAILS_MAX = 1000;
+export const ISSUE_PHOTOS_MAX = 3;
+export const ISSUE_PHOTO_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'] as const;
+/** svforb upload ids are S3 keys (`savers/issues/<hash>/<name>`). */
+export const UPLOAD_ID = /^[A-Za-z0-9/_.-]{1,256}$/;
+
+export interface SvforbIssueCreateRequest {
+  reason: IssueReason;
+  details: string;
+  photoUploadIds?: string[];
+}
+
+export interface SvforbIssue {
+  id: string;
+  orderId: string;
+  status: string;
+  reason: IssueReason;
+  reportedAt: string;
+}
+
+export interface SvforbPresign {
+  uploadId: string;
+  uploadUrl: string;
+}
+
+export interface SvforbRating {
+  lineId: string;
+  score: number;
+}
+
+// ---- Saved cards (CONTRACT §C.3) ----
+
+export interface SvforbPaymentMethod {
+  id: string;
+  brand: string;
+  last4: string;
+  expMonth: number;
+  expYear: number;
+}
