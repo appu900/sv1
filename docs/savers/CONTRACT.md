@@ -97,10 +97,23 @@ B.1 details (added in S4, additive):
 - `POST /savers/products/import` (multipart CSV, web) → `{ jobId }`; `GET /savers/products/import/:jobId` →
   `{ status, rowsOk, rowsFailed, errors: [{row, field, code}] }`. CSV columns: `kind,name,description,category,
   foodType,referencePrice,saverPrice,netWeightKg,storage,allergens(;),dietary(;),sku,gtin,scope`.
+  (PB1: multipart field `file` (UTF-8 CSV ≤ 2 MB, else 413), optional field `siteId` (required when any row is SITE;
+  an empty `scope` = SITE with `siteId`, else ORG), optional `Idempotency-Key` (uuid; the same key and file → the same
+  `jobId`, another file → 409 `SAVERS_IDEMPOTENCY_CONFLICT`) → **202** `{ jobId }`. Checked up front (400): columns
+  exactly these (any order, case-insensitive), 1–2,000 rows. Who: site admin or above, not view-only (403
+  `SAVERS_VIEW_ONLY`); SITE rows need `siteId` in reach (404 `SAVERS_FORBIDDEN_SITE`); ORG rows need head office (403).
+  Values: `kind` BAG|ITEM; `category` a taxonomy key (`SANDWICHES_WRAPS`); `foodType`/`storage` enum names (spaces
+  and case ignored); prices in currency units (`12.50`, an optional `$`) → minor units; lists `;`-separated.
+  Each row is validated like `POST /savers/products` and created on its own. Status → `{ jobId, status: QUEUED|RUNNING|
+  COMPLETED|FAILED, rowsTotal, rowsOk, rowsFailed, errors: [{row, field, code}], createdAt, finishedAt }`: `row` = file
+  line (header = 1), `field` = CSV column or null, `code` = `REQUIRED`, `INVALID` or a §I code (e.g.
+  `SAVERS_INVALID_PRICE`); up to 2,000 errors kept. Poll every 2 s until COMPLETED/FAILED. Another organisation's or
+  site's job → 404.)
 - `GET /savers/taxonomy` → `{ categories: [{key,label}], foodTypes, foodDateTypes: ["USE_BY","BEST_BEFORE","NOT_APPLICABLE"], storageKinds, allergens: [{key,label}],
   dietary: [{key,label}], standardImages: [{categoryKey, url}] }` (market-aware).
   (S3: `?siteId=` picks the market; without it, the organisation's market. Allergen keys are upper case, e.g.
-  `GLUTEN`, `TREE_NUTS`; products store these keys. `standardImages` lists only categories that have an image.)
+  `GLUTEN`, `TREE_NUTS`; products store these keys. `standardImages` lists only categories that have an image.
+  S14b: every category has one; use its `url` as `imageUrl`.)
 
 ### B.3 Listings (B05–B10)
 - `POST /savers/listings/estimate` `{ siteId, kind, referencePriceMinor, saverPriceMinor }` →
@@ -222,6 +235,64 @@ other listing routes (writes: view-only → 403 `SAVERS_VIEW_ONLY`). Not cached.
   no-show unit) is taken off and recorded once with that outcome (`OTHER` is recorded as unconfirmed); a listing
   still open is ended (`WITHDRAWN` if nothing was sold or reserved, else `ENDED`). Nothing left → 409
   `SAVERS_INSUFFICIENT_STOCK { listingId, available: 0 }`. Fixture `business/listing-close.json`.
+
+**B.3 recurring details (S14a, SPEC §5.8).** Same JWT, reach and "Who" as listings (writes: view-only → 403
+`SAVERS_VIEW_ONLY`; other organisation / out of reach / deleted → 404). Not cached. Weekdays and times are **site-local**
+and stay put across daylight saving.
+- **Rule body** (`POST /savers/recurring-rules`): the B.3 create body without `availableFrom, collectionStart,
+  collectionEnd, foodDate, batchNumber, saveAsProduct` (fields left out come from `productId` at each generation, so
+  product edits flow through), plus `daysOfWeek: ["MON".."SUN"]` (1–7, unique), `windowStartLocal`, `windowEndLocal`
+  (`"HH:mm"`; an end at or before the start ends the next day), `availableFromLocal?` (`"HH:mm"` on the day; null/absent
+  = as soon as published), `foodDateOffsetDays?` (0–30, default 0: food date = collection day + offset; USE_BY/BEST_BEFORE
+  only), `autoPublish?` (default false), `declarationAccepted?` + `termsVersion?` (the rule declaration; **required with
+  `autoPublish`**, sending it renews it for 7 days), `active?` (default true). `quantityTotal` and `foodDateType` are
+  required. The rule is checked like a draft for its next date (same 400 codes as create). Optional header
+  **`Idempotency-Key`** (uuid): same key + same body → the same rule; other body → 409 `SAVERS_IDEMPOTENCY_CONFLICT`.
+  → 201 the rule. `PATCH /savers/recurring-rules/:id`: any rule field except `siteId, productId, kind` (applies to dates
+  not yet generated; turning `autoPublish` on needs a current declaration, else 400 `SAVERS_DECLARATION_REQUIRED`)
+  → 200 the rule. `DELETE` → 204 (no more listings; its drafts still awaiting confirmation are removed).
+  `GET /savers/recurring-rules?siteId=&page=&pageSize=` → `{ rows, pagination }` (newest first); `GET …/:id` → the rule.
+- **Rule response**: `{ id, siteId, siteTimezone, productId, kind, name, description, categoryKey, foodType, imageUrl,
+  allergens, mayContainAllergens, dietary, typicalContents, storage, instructions, referencePriceMinor, saverPriceMinor,
+  quantityTotal, maxPerCustomer, foodDateType, foodDateOffsetDays, foodDateTime, daysOfWeek, windowStartLocal,
+  windowEndLocal, availableFromLocal, autoPublish, declarationRenewedAt, declarationExpiresAt, autoPublishBlocked, active,
+  nextOccurrence: { date, collectionStart, collectionEnd, generateAt } | null, lastOccurrence: { date, status:
+  PENDING|AWAITING_CONFIRMATION|PUBLISHED|SKIPPED, reason, listingId } | null, createdAt, updatedAt }`. Food fields show
+  the rule's value, else the product's. `autoPublishBlocked` = auto-publish is on but the declaration is 7+ days old (or
+  the terms changed): listings then wait for confirmation. `lastOccurrence.reason`: `NOT_CONFIRMED`, `RULE_DELETED`,
+  `MISSED`, `DECLARATION_EXPIRED`, or the `SAVERS_*` code that stopped generation or auto-publish (e.g.
+  `SAVERS_NOT_ACTIVATED`, `SAVERS_INSUFFICIENT_STOCK`). Fixture `business/recurring-rules.json`.
+- **Generation**: 24 h before each window starts the rule makes a **DRAFT** through the normal create path (one per rule
+  and day, never two). With `autoPublish` and a declaration under 7 days old it is published at once (declaration kind
+  `RECURRING`, by the user who renewed it); otherwise the business gets push `SAVERS_RECURRING_CONFIRM` (`data`:
+  `listingId, ruleId, siteId, reason: CONFIRM|DECLARATION_EXPIRED|AUTO_PUBLISH_FAILED`). A site that cannot sell
+  (R-LST-10) gets no draft and no push (`lastOccurrence.reason` says why). A draft not confirmed by the end of its window
+  is deleted (it was never public) and the day is `SKIPPED`.
+- **`POST /savers/listings/:id/confirm`** body = publish body `{ declarationAccepted, termsVersion }` → 200 the listing
+  (`LIVE`/`SCHEDULED`), exactly as publish (same errors). Only for a recurring draft awaiting confirmation, else 409.
+  A skipped (deleted) draft → 404. Fixture `business/recurring-confirm.json`.
+- **Listing response additions**: rows and detail carry `awaitingConfirmation` (a recurring draft to confirm); the
+  detail also carries `recurringRuleId` (rule id or null).
+
+**B.3 bulk details (S14b).** `POST /savers/listings/bulk` with header **`Idempotency-Key`** (uuid, required; 400
+otherwise). Same "Who" as publish. `items` 1–50 rows of saved products (`productId`); each row is created and
+published through the normal create + publish path (product details, the site's default `collectionInstructions`, the
+shared window, the row's prices, quantity and food date) and is **all or nothing**: a failed row leaves nothing.
+Whole-request errors (nothing created): 400 validation / `SAVERS_DECLARATION_REQUIRED` / `SAVERS_TERMS_REQUIRED`, 403
+`SAVERS_VIEW_ONLY` / `SAVERS_NOT_ACTIVATED` / `SAVERS_MODULE_OFF`, 404 `SAVERS_FORBIDDEN_SITE`, 409
+`SAVERS_MARKET_NOT_LIVE` / `SAVERS_PAYOUT_NOT_READY`. Otherwise **200** `{ created: [listing response…] (request order),
+errors: [{ index, code, message }] }` where `code` is a §I code (`SAVERS_INVALID_PRICE`, `SAVERS_INSUFFICIENT_STOCK`, …),
+`NOT_FOUND` (product) or `INVALID` (other validation). Same key + same body → the same result (no new listings); other
+body → 409 `SAVERS_IDEMPOTENCY_CONFLICT`; a request still being processed → 409 (retry the same key shortly).
+Fixture `business/listings-bulk.json`.
+
+**B.3 site settings details (S14b).** `GET /savers/sites/:siteId/settings` (anyone with the site in reach, incl.
+view-only) → `{ siteId, siteTimezone, defaultWindowStartLocal, defaultWindowEndLocal, collectionInstructions,
+collectionHours: { days: ["MON"..], start: "HH:mm", end: "HH:mm" } | null, updatedAt }`. Values are the Savers defaults
+when saved, else the site's own collection hours and instructions (`updatedAt` null = nothing saved yet). Prefill B06
+with them. `PUT` (site admin or above for that site; STAFF 400; view-only 403 `SAVERS_VIEW_ONLY`) takes the same four
+fields, partial; `null` clears back to the site's value → 200 as GET. Savers `collectionHours` also drive the
+`OUTSIDE_COLLECTION_HOURS` warning. Saving never changes the site's Connect settings. Fixture `business/site-settings.json`.
 
 ### B.4 Store closure (B10.1)
 - `GET /savers/sites/:siteId/close-preview` → `{ ordersToRefund: [{orderId, reference, shortRef, lines, grossMinor}],
@@ -365,6 +436,36 @@ Common query: `?siteId=<id|all>&from=YYYY-MM-DD&to=YYYY-MM-DD&state=&categoryKey
     `totals.refundsMinor` = −Σ `adjustmentsMinor`. `donatedBySavefulMinor` = Σ donation of the rows;
     `donationRecipientName` = the latest row's recipient with a donation, else null (hide the line when 0).
   - `GET /savers/payments/export.csv` and every `export.csv` are PB1 (CSV writer `insights/csv.ts` is in S12).
+- **PB1 details (additive).** Same callers, filters and errors as the S12 routes above.
+  - `prior=true` on `overview`, `customers`, `outcomes`, `sites` adds `prior` = the same object for the previous
+    equal-length period (e.g. 1–30 Nov → 2–31 Oct); on `payments` → `prior: { netEarningsMinor, totals,
+    donatedBySavefulMinor }`; on `donations` → `prior: { totalKg, completedCount }`. Without `prior=true` there is no key.
+  - `outcomes` (kg, 3 decimals, outcome ledger R-MFC-01, `occurredAt` in the period): `soldToCustomersKg` =
+    SOLD_TO_CONSUMER, `soldToBusinessesKg` = SOLD_TO_BUSINESS (0 until Sell More), `donatedKg` = DONATED (= overview
+    `donatedKg`), `mfcRecordedKg` = DISCARDED + WITHDRAWN_TO_RETAIL + OTHER_UNCONFIRMED (the pathways GET /mfc/insights
+    shows for Savers). NO_SHOW is not food and is in none of them.
+  - `needs-attention` (counts, as of now; `from`/`to` ignored; site/state/structure/kind/category filters apply):
+    `awaitingCollectionNow` = PAID/AWAITING_COLLECTION orders whose window is open now; `listingsEndingWithStock` = LIVE
+    listings with units left whose window ends within 2 h; `leftoverNotDonated` = ENDED listings (window ended in the
+    last 7 days) with units left not relisted/donated/closed (B16); `failedPayouts` = orders with payout status FAILED;
+    `issuesToReply` = customer issues OPEN or AWAITING_BUSINESS.
+  - `sites`: 403 `SAVERS_MULTI_SITE_ONLY` when the organisation has one site. Rows = every site in the caller's reach
+    (with `groupId`/`clusterId`/`territoryId`, only sites with figures in that structure), each also with `groupName`,
+    `clusterName`, `territoryName` (current placement, null when none). `salesMinor`/`unitsSold`/`sellThroughPct` =
+    the B17 cohort per site; `collectedPct` = collected / (collected + no-show) orders whose outcome is in the period;
+    `foodSavedKg` = SOLD_TO_CONSUMER kg; `donatedKg`; `netEarningsMinor` = B22 net per site. Σ rows = overview totals.
+    `sort=SALES` (default) | `SELL_THROUGH` | `FOOD_SAVED`, descending, then name. `summary.topSite` = highest sales
+    (null when nothing sold); `lowestSellThroughSite` = lowest sell-through among sites that listed (null when none).
+  - Exports: `text/csv; charset=utf-8`, UTF-8 BOM, first line `# Saveful Savers export · from=… · to=… · …filters`,
+    then a header row; `Content-Disposition: attachment; filename="saveful-savers-<section>-<from>-<to>.csv"`
+    (`payments` for the payments export). `overview`, `outcomes`, `customers` = `metric,value` rows (the JSON fields);
+    `sites` = the rows; `donations` = `collectedAt,recipientName,foodType,units,weightKg`; `listings` = root listings of
+    the cohort (`listingId,siteName,name,kind,categoryKey,status,collectionStart,collectionEnd,saverPriceMinor,
+    referencePriceMinor,listed,sold,withdrawn`); payments = every row of the period (`status` narrows rows):
+    `date,reference,shortRef,siteName,lines ("name × qty; …"),grossMinor,feeMinor,commissionMinor,adjustmentsMinor,
+    netMinor,status,payoutRef`. Σ CSV = JSON totals. R-RPT-10: a customers export of fewer than 5 buyers has only
+    `uniqueBuyers` (comment `withheld=fewer than 5 buyers`). At most 50,000 rows (comment `truncated=…`). Cells starting
+    `= + - @` are prefixed `'`. Unknown section → 404. Excel is built client-side.
 
 ### B.8 Modules (D07, enterprise admin)
 - `GET /savers/modules` → `{ org: { SAVERS, CONNECT, MFC, SELL_MORE }, sites: [{siteId, name, modules: {…}, monthlyFeeMinor}],
@@ -382,9 +483,31 @@ Common query: `?siteId=<id|all>&from=YYYY-MM-DD&to=YYYY-MM-DD&state=&categoryKey
   SUPER_ADMIN or ENTERPRISE_ADMIN (sites limited to reach); write: SUPER_ADMIN only. Non-enterprise org → 403.
 - `POST /billing/modules/switch` `{ confirm: boolean }` (org admin / enterprise SUPER_ADMIN, S16) → `confirm:false`:
   `{ currentMonthlyMinor, newMonthlyMinor, lines[] }` preview; `confirm:true`: `{ billingModel: "MODULES", nextInvoiceOn }`.
+- **S16 details (as built).** Both confirm values return 200 with the same body; `type: "PREVIEW"|"SWITCHED"`:
+  `{ type, billingModel, startsOn, nextInvoiceOn (= startsOn, "YYYY-MM-DD", 1st of next month, org timezone), currency,
+  currentPlan: { name, currency, amountMinor, interval: "month"|"year" }, currentMonthlyMinor, newMonthlyMinor
+  (= monthlyFeeMinor), sites[] (= lines[]): { siteId, name, billingCode, priceKey, monthlyFeeMinor, modules: { MFC,
+  CONNECT, SAVERS } }, monthlyFeeMinor, complete }`. Amounts are ex. tax; Stripe adds GST as for plans. The plan keeps
+  running until `startsOn`; the first module invoice credits the unused part of the plan period. Errors: 403 (not org
+  admin / Enterprise Super Admin; `SAVERS_VIEW_ONLY` for Enterprise Admins); 409 `SAVERS_ALREADY_MODULE_BILLING`; 409
+  `SAVERS_MODULE_BILLING_UNAVAILABLE` with `details.reason` = `NO_SUBSCRIPTION` | `NOT_CARD_BILLED` (enterprise
+  contract invoiced offline) | `TRIALING` | `PAST_DUE` | `NOT_ACTIVE` | `CURRENCY_MISMATCH` | `PRICES_INCOMPLETE`.
+  Once on MODULES, plan routes (`POST /billing/trial|checkout|change-plan|preview-change`, cancel pending change) return
+  409 `{ error: "MODULE_BILLING_ACTIVE" }`; entitlements (`GET` subscription/entitlements) add `billingModel` and, for
+  MODULES, `modules: ["MFC","CONNECT"]` and `maxSites: null` (site switches decide).
+- **Under MODULES:** a paid module (MFC/CONNECT) switched **on** (or a dearer price, e.g. MFC → MFC+Connect) is on at
+  once and `PUT` returns `chargedNowMinor` (prorated rest of the month, invoiced now; 0 when nothing was charged).
+  Switched **off**: the site keeps it until the 1st of next month (`sites[].offFrom.{MFC|CONNECT}` = ISO instant,
+  `modules.X` stays true until then), no refund or credit, gone from next month's invoice. Switching it back on before
+  then clears `offFrom` and charges nothing. An organisation-level MFC/CONNECT off does the same for every site. PLAN
+  organisations behave exactly as before (switches apply at once, no `offFrom`, no `chargedNowMinor`).
 
 ### B.9 Business notification preferences
 - `GET/PUT /savers/notification-preferences` `{ types: { SAVERS_NEW_ORDER: "PUSH"|"EMAIL"|"BOTH"|"OFF", … } }`
+- **S14c details.** The caller's own preferences (any business user; charity/farmer/driver 404). GET returns every type
+  of SPEC §9 (default `PUSH`). PUT takes some types and keeps the others → 200 as GET; an unknown type or channel → 400.
+  Every business notification honours them: `OFF` nothing, `EMAIL` an email with the same title and text, `BOTH` push and
+  email. Monthly statements are always emailed (B.11). Fixture `business/notification-preferences.json`.
 
 ### B.10 Saved business payment method (foundation #7)
 - `POST /savers/business-payment-method/setup` → `{ clientSecret }` (SetupIntent); `GET` → `{ brand, last4,
@@ -682,6 +805,14 @@ Multi-currency: totals are returned **per currency**; never summed across curren
 - `GET /admin/savers/markets` · `GET /admin/savers/markets/:code` · `POST /admin/savers/markets/:code/settings`
   `{ …settings, effectiveFrom, reason }` (D05; reason required; audit) · `GET /admin/savers/markets/:code/history`
 - `PUT /admin/sites/:siteId/billing-code` `{ billingCode (≤40, null clears), reason }` · `POST /admin/organisations/:orgId/billing/modules-switch` `{ reason }` · `GET /admin/billing/past-due` → `rows[{orgId, orgName, amountMinor, currency, since, attempts}]` (S16)
+  - **S16 details (additive).** Platform admins only; 404 while `SAVERS_ENABLED=false`. `reason` 3–500 characters
+    (else 400 `SAVERS_REASON_REQUIRED`). Billing code: trimmed, ≤ 40 printable characters, `""`/`null` clears; audited
+    (area MODULES, `site.billing_code_set`); the site's invoice line name follows (no charge); response
+    `{ siteId, organisationId, billingCode }`; 404 unknown site. Business users have no write route for it (the shared
+    site create/update DTOs do not accept it). Admin modules-switch takes an optional `confirm` (default **true**;
+    `false` previews) and returns the B.8 switch body; audit `billing.modules_opt_in` with `via: "ADMIN"` and the reason.
+    Past-due rows also carry `billingModel`, `plan`, `stripeInvoiceId`; `since` = first failure on that invoice (ISO);
+    `attempts` = Stripe's attempt count; `pagination { page, pageSize (default 25, ≤ 100), total, totalPages }`.
 - `GET/PUT /admin/organisations/:orgId/modules` (D06 switches) · `GET/POST /admin/organisations/:orgId/prices`
   `{ items: [{ priceKey: MFC|CONNECT|MFC_CONNECT|SELL_MORE, siteId?, amountMinor }], saversCommissionBpsOverride?,
   sellMoreAgreement?: { monthlyFeeMinor, creditAgainstCommission, commissionBps, onboardingFeeMinor },
@@ -696,6 +827,47 @@ Multi-currency: totals are returned **per currency**; never summed across curren
   - `monthly-fee-preview?asOf=` → `{ scope, currency, timezone, asOf, monthlyFeeFrom, current: Lines, next: Lines,
     changeMinor }`, `Lines = { pricesAsOf, sites[] (as B.8), sellMore, totalMinor, complete }`; same switches,
     `current` priced at `asOf`, `next` at `monthlyFeeFrom`.
+- **PB2 details (additive).** Platform admins only (403 otherwise; 404 while `SAVERS_ENABLED=false`). Every write needs
+  `reason` 3–500 characters (flags: `note`), else 400 `SAVERS_REASON_REQUIRED`; it writes one `audit_logs` row (area
+  `SAVERS`, `newValue.reason`) in the same transaction as the change, so a failed write leaves none. Market settings and
+  flag reviews have no organisation: their own rows keep who/when/why (`MarketSettingVersion.changedByUserId` +
+  `reason`; `ConsumerFlag.reviewedByUserId` + `note`). Lists take `page`, `pageSize` (≤ 100) and return `pagination`.
+  - `overview?from&to&market=` → `{ period, timezone, currencies: [{ currency, salesMinor, soldUnits, listedUnits,
+    sellThroughPct, uniqueBuyers, orders, grossMinor, refundsMinor, feesMinor, commissionMinor, businessNetMinor,
+    donatedBySavefulMinor, savefulNetMinor }], activity: { businesses, sites, listings, unitsListed }, food: {
+    soldToCustomersKg, donatedKg, mfcRecordedKg }, attention: { issuesForSaveful, openFlags, failedPayouts,
+    deadOutboxEvents, suspendedBusinesses } }` (same definitions as B.7; default every LIVE market, Melbourne dates).
+  - `businesses?status=&q=` rows `{ orgId, name, status (SUSPENDED when suspended by Saveful), activatedAt,
+    suspendedAt, suspendedReason, sites, liveListings }`; suspend/unsuspend return the row + `listingsChanged`. Suspend
+    pauses LIVE/SCHEDULED/SOLD_OUT/PAUSED listings with `ADMIN_SUSPENDED` (the business cannot resume them; publish →
+    403 `SAVERS_NOT_ACTIVATED`); unsuspend resumes the `ADMIN_SUSPENDED` ones that are still valid. Repeating either is
+    a no-op (200, not audited). Unknown/not started → 404.
+  - `listings?q=&status=&orgId=` rows `{ id, name, kind, status, pausedReason, organisationId, organisationName, siteId,
+    siteName, collectionStart, collectionEnd, quantityTotal, quantitySold, remaining, saverPriceMinor, currency,
+    createdAt }`; `remove` `{ reason, businessCaused? }` → `{ listing, cancelledOrders }` (409 when already ended).
+  - `markets` → `rows[{ code, name, currency, timezone, status, currentVersionId, currentEffectiveFrom,
+    scheduledChanges }]`; `markets/:code` → `{ …market, current, scheduled[], preview }`; POST settings →
+    201 `{ version, status, preview }`. `effectiveFrom` = local date (YYYY-MM-DD) ≥ tomorrow in the market timezone
+    (midnight local); one version per instant; omitted settings keep the value in effect then; `status` applies at once.
+    400: past/today date, bps outside 0–10000, minutes/hours ≤ 0, donation on without recipient, nothing changed.
+    `preview` = `{ grossMinor: 1000, estimatedFeeMinor, businessMinor, savefulMinor, donationMinor }` with the example
+    fee (AU launch: 48 / 762 / 190 / 19). `history` → `{ code, rows[{ versionId, effectiveFrom, changedAt, changedBy:
+    {userId, name}|null, reason, changes: { <setting>: { from, to } } }] }` newest first.
+  - `orders?q=` (SV-XXXXXX, #XXXX, or order id; anything else → no rows) rows `{ orderId, reference, shortRef, status,
+    organisationId, organisationName, siteId, siteName, currency, grossMinor, refundedMinor, refundState, payoutState,
+    issueState, fulfilmentType, collectionStart, collectionEnd, createdAt }`; detail adds `cancelledAt, collectedAt,
+    noShowAt, lines[], refunds[{id, amountMinor, status, reason, businessCaused, createdAt}], timeline[{type, actorType,
+    at, data}]` (personal keys removed) and `outbox[]`. `cancel` `{ reason, businessCaused? }` (409 unless awaiting
+    collection); `refund` `{ amountMinor, businessCaused, reason }` + optional `Idempotency-Key` (uuid) → the detail;
+    over what is left → 400 `SAVERS_REFUND_EXCEEDS_REMAINING`. No consumer id/ref/contact anywhere.
+  - `issues?status=` rows `{ id, orderId, orderReference, organisationId, organisationName, siteId, siteName, reason,
+    details, photoUrls, status, currency, refundableMinor, proposedRefundMinor, proposedAt, businessReply,
+    businessRepliedAt, businessAcceptedAt, resolution, refundMinor, businessCaused, resolvedAt, reportedAt }`;
+    `propose` `{ refundMinor, reason }` → AWAITING_BUSINESS; `resolve` `{ resolution: REFUND|NO_REFUND, refundMinor?
+    (REFUND), businessCaused, reason }` → RESOLVED (+ refund `ISSUE_RESOLUTION`). Both emit `savers.issue.updated`;
+    409 once resolved.
+  - `flags?status=OPEN|REVIEWED` rows `{ id, consumerRef (null once anonymised), reason, count, status, note,
+    reviewedAt, createdAt }`; `review` `{ note }` → the row (409 when already reviewed).
 - `POST /admin/savers/recalls` (Saveful-initiated recall) `{ organisationId, batchNumber, productId?, reason, instructions }`
   → the B.6 recall response; every site of the organisation (S11c). Unknown organisation → 404.
 - `POST /admin/savers/outbox/:id/replay` `{ reason }` (re-send a DEAD outbox event to sv1; `:id` = eventId) → 200 the outbox
@@ -768,7 +940,8 @@ Proxies to §C (adds `isFavourite`, ingredient matches, saved locations) plus sv
 `SAVERS_CODE_LOCKED` (429), `SAVERS_RECEIPT_ACK_NOT_REQUIRED` (409), `SAVERS_CANCEL_TOO_LATE`, `SAVERS_INVITE_INVALID`, `SAVERS_INVITE_EXPIRED`,
 `SAVERS_INVITE_ALREADY_CLAIMED`, `SAVERS_ISSUE_WINDOW_CLOSED`, `SAVERS_RATING_NOT_ALLOWED`,
 `SAVERS_REASON_REQUIRED`, `SAVERS_MULTI_SITE_ONLY` (403, D03 sites tab for a single-site org),
-`SAVERS_REFUND_EXCEEDS_REMAINING` (400), `SAVERS_REMAINING_NOT_ELIGIBLE` (409, B16: e.g. relist before the window has ended), `SAVERS_ISSUE_NOT_ACTIONABLE` (409, B24: reply or accept-refund in a state that does not allow it; S11c), (`SAVERS_ISSUE_WINDOW_CLOSED` above is 409, like `SAVERS_CANCEL_TOO_LATE`), `SAVERS_ENTERPRISE_ONLY` (400, group/cluster/territory filter on a non-enterprise org), `INTERNAL_AUTH_INVALID`, `SAVERS_UPSTREAM_UNAVAILABLE` (sv1, 503), `SAVERS_ACCOUNT_INCOMPLETE` (sv1, 403).
+`SAVERS_REFUND_EXCEEDS_REMAINING` (400), `SAVERS_MODULE_BILLING_UNAVAILABLE` (409, S16, `details.reason`),
+`SAVERS_ALREADY_MODULE_BILLING` (409, S16), `SAVERS_REMAINING_NOT_ELIGIBLE` (409, B16: e.g. relist before the window has ended), `SAVERS_ISSUE_NOT_ACTIONABLE` (409, B24: reply or accept-refund in a state that does not allow it; S11c), (`SAVERS_ISSUE_WINDOW_CLOSED` above is 409, like `SAVERS_CANCEL_TOO_LATE`), `SAVERS_ENTERPRISE_ONLY` (400, group/cluster/territory filter on a non-enterprise org), `INTERNAL_AUTH_INVALID`, `SAVERS_UPSTREAM_UNAVAILABLE` (sv1, 503), `SAVERS_ACCOUNT_INCOMPLETE` (sv1, 403).
 
 ## J. Socket (svforb `/savers` namespace)
 Client connects with `auth: { token: <business JWT> }`, emits `subscribe { siteId }`; server emits
