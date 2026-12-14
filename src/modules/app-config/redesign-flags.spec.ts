@@ -105,3 +105,22 @@ describe('client version header', () => {
     expect(clientAtLeast({}, '4.2.0')).toBe(false);
   });
 });
+
+describe('savers redesign area (Saveful Savers V0)', () => {
+  it('is a known area, off by default', () => {
+    expect(REDESIGN_AREAS).toContain('savers');
+    expect(resolveRedesignFlags(null, viewer).savers).toBe(false);
+  });
+
+  it('rolls out by allow list, percent and minAppVersion (the build that has Stripe)', () => {
+    const rule = { enabled: true, percent: 0, allowUserIds: ['user-1'], minAppVersion: '5.0.0' };
+    expect(resolveRedesignFlags({ savers: rule }, { userId: 'user-1', appVersion: '5.0.1' }).savers).toBe(true);
+    expect(resolveRedesignFlags({ savers: rule }, { userId: 'user-1', appVersion: '4.9.9' }).savers).toBe(false);
+    expect(resolveRedesignFlags({ savers: rule }, { userId: 'user-2', appVersion: '5.0.1' }).savers).toBe(false);
+    expect(resolveRedesignFlags({ savers: { ...rule, percent: 100 } }, { userId: 'user-2', appVersion: '5.0.1' }).savers).toBe(true);
+  });
+
+  it('keeps stored rules without a savers entry valid (old documents)', () => {
+    expect(normaliseRules({ cookbook: on }).savers).toEqual({ enabled: false, percent: 0, allowUserIds: [] });
+  });
+});

@@ -22,6 +22,8 @@ export const REDESIGN_AREAS = [
   'community',
   /** How was your meal (after cooking) and the weekly check-in. */
   'surveys',
+  /** Saveful Savers tab (C01–C15). Use minAppVersion = the native build that has Stripe. */
+  'savers',
 ] as const;
 
 export type RedesignArea = (typeof REDESIGN_AREAS)[number];

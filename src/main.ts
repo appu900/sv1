@@ -6,6 +6,9 @@ import { WINSTON_MODULE_NEST_PROVIDER } from 'nest-winston';
 import * as bodyParser from 'body-parser';
 import * as compression from 'compression';
 import { setupSwagger } from './swagger.setup';
+import { saversEventsBodyParser } from './modules/savers/events/events-body';
+import { redactSaversUrl } from './modules/savers/common/log-redaction';
+import { EVENTS_PATH as SAVERS_EVENTS_PATH } from './modules/savers/events/events.constants';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -23,6 +26,10 @@ async function bootstrap() {
     '/api/perks/billing/webhook',
     bodyParser.raw({ type: 'application/json' }),
   );
+
+  // Saveful Savers: svforb signs sha256(raw body) of event batches, so this route keeps the raw bytes. Mounted
+  // before the JSON parser below for the same reason as the Stripe webhook.
+  app.use(SAVERS_EVENTS_PATH, saversEventsBodyParser());
 
   app.use(bodyParser.json({ limit: '50mb' }));
   app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
@@ -63,9 +70,10 @@ app.enableCors({
   setupSwagger(app);
 
   app.use((req, res, next) => {
-    logger.log(`Request: ${req.method} ${req.url}`, {
+    const url = redactSaversUrl(req.url);
+    logger.log(`Request: ${req.method} ${url}`, {
       method: req.method,
-      path: req.url,
+      path: url,
       ip: req.ip,
       userAgent: req.headers['user-agent']
     });

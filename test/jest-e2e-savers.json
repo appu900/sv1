@@ -1,0 +1,12 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": "..",
+  "roots": ["<rootDir>/test/savers"],
+  "testRegex": "\\.e2e-spec\\.ts$",
+  "moduleNameMapper": { "^src/(.*)$": "<rootDir>/src/$1" },
+  "transform": { "^.+\\.(t|j)s$": "ts-jest" },
+  "setupFiles": ["<rootDir>/test/setup-test-env.ts"],
+  "testEnvironment": "node",
+  "testTimeout": 60000,
+  "forceExit": true
+}

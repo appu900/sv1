@@ -16,6 +16,9 @@ export function getBackendPublicBaseUrl(): string {
 
 export const APP_DEEP_LINK_PATHS = {
   inventory: '/inventory',
+  // Saveful Savers (V7): email buttons → /api/deeplink/savers | savers-orders → the app's universal link.
+  savers: '/savers',
+  'savers-orders': '/savers/orders',
 } as const;
 
 export type AppDeepLinkDestination = keyof typeof APP_DEEP_LINK_PATHS;

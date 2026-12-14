@@ -54,7 +54,7 @@ export class AppConfigController {
       'Per area: `{ enabled, percent (0–100), allowUserIds, minAppVersion }`. Requires JWT and role `admin`.',
   })
   async getRules() {
-    return this.appConfigService.getRules();
+    return this.appConfigService.getRulesView();
   }
 
   @Put('rules')

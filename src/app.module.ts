@@ -51,6 +51,7 @@ import { PerksModule } from './modules/perks/perks.module';
 import { DataVersionModule } from './modules/data-version/data-version.module';
 import { ReferralModule } from './modules/referral/referral.module';
 import { SubscriptionAnalyticsModule } from './modules/subscription-analytics/subscription-analytics.module';
+import { SaversModule } from './modules/savers/savers.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -61,6 +62,20 @@ import { SubscriptionAnalyticsModule } from './modules/subscription-analytics/su
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
         const redisUrl = config.get<string>('REDIS_URL');
+        // REDIS_TLS=false only for the local Docker Redis (.env.test); production keeps TLS.
+        if (redisUrl && config.get<string>('REDIS_TLS') === 'false') {
+          const url = new URL(redisUrl);
+          return {
+            prefix: '{bull}',
+            connection: {
+              host: url.hostname,
+              port: Number(url.port) || 6379,
+              db: Number(url.pathname.replace('/', '')) || 0,
+              maxRetriesPerRequest: null,
+              enableReadyCheck: false,
+            },
+          };
+        }
         if (redisUrl) {
           const url = new URL(redisUrl.replace(/^redis:\/\//, 'rediss://'));
           return {
@@ -136,6 +151,7 @@ import { SubscriptionAnalyticsModule } from './modules/subscription-analytics/su
     PerksModule,
     ReferralModule,
     SubscriptionAnalyticsModule,
+    SaversModule,
   ],
   controllers: [AppController],
   providers: [AppService],

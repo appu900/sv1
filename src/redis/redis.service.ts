@@ -10,6 +10,8 @@ export class RedisService implements OnModuleDestroy {
   private errorCount = 0;
 
   constructor() {
+    // TLS stays on by default (production). REDIS_TLS=false is only for the local Docker Redis (.env.test).
+    const useTls = process.env.REDIS_TLS !== 'false';
     const options: RedisOptions = {
       maxRetriesPerRequest: 2,
       enableReadyCheck: false,
@@ -19,13 +21,15 @@ export class RedisService implements OnModuleDestroy {
         this.logReconnect(attempt);
         return Math.min(attempt * 500, 30_000);
       },
-      tls: {},
+      ...(useTls ? { tls: {} } : {}),
       username: process.env.REDIS_USERNAME,
       password: process.env.REDIS_PASSWORD,
     };
 
     if (process.env.REDIS_URL) {
-      const url = process.env.REDIS_URL.replace(/^redis:\/\//, 'rediss://');
+      const url = useTls
+        ? process.env.REDIS_URL.replace(/^redis:\/\//, 'rediss://')
+        : process.env.REDIS_URL;
       this.client = new Redis(url, options);
     } else {
       this.client = new Redis({
@@ -67,6 +71,11 @@ export class RedisService implements OnModuleDestroy {
       }
       this.hadError = true;
     });
+  }
+
+  /** The underlying ioredis client, for callers that need commands this service does not wrap (Savers counters). */
+  getClient(): Redis {
+    return this.client;
   }
 
   async isHealthy(): Promise<boolean> {

@@ -10,4 +10,23 @@ services:
     ports:
       - "6379:6379"
 
-
+  # Local test database only (Saveful Savers V0). Single-node replica set so transactions work.
+  # Port 27018 so it never clashes with a local mongod. Used by .env.test (sv1_test); never production.
+  # When svforb's stack already holds host port 6379, start only this service: `docker compose up -d mongo`.
+  mongo:
+    image: mongo:7
+    container_name: sv1_mongo_test
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--port", "27018"]
+    ports:
+      - "27018:27018"
+    tmpfs:
+      - /data/db
+    healthcheck:
+      # rs.initiate() once; afterwards rs.status() succeeds and the check just reports health.
+      test: >
+        mongosh --port 27018 --quiet --eval
+        "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27018' }] }).ok }"
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 5s

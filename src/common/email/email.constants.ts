@@ -6,6 +6,8 @@ export enum EmailJobType {
   PASSWORD_RESET = 'password-reset',
   ACCOUNT_DELETION = 'account-deletion',
   CHEF_REFERRAL_STATEMENT = 'chef-referral-statement',
+  SAVERS_RECEIPT = 'savers-receipt',
+  SAVERS_RECALL = 'savers-recall',
 }
 
 export interface OTPEmailJobData {
@@ -48,9 +50,49 @@ export interface ChefReferralStatementEmailJobData {
   portalUrl: string;
 }
 
+/** Saveful Savers receipt (R-ORD-10). Amounts and times are pre-formatted by the Savers module. */
+export interface SaversReceiptEmailJobData {
+  type: EmailJobType.SAVERS_RECEIPT;
+  email: string;
+  firstName: string | null;
+  reference: string;
+  businessName: string;
+  abn: string | null;
+  siteName: string;
+  collectionWindow: string;
+  lines: Array<{ label: string; amount: string }>;
+  total: string;
+  saving: string | null;
+  gstLine: string;
+  orderUrl: string;
+}
+
+/** Saveful Savers food recall alert. */
+export interface SaversRecallEmailJobData {
+  type: EmailJobType.SAVERS_RECALL;
+  email: string;
+  firstName: string | null;
+  productName: string;
+  businessName: string;
+  reason: string;
+  instructions: string;
+}
+
 export type EmailJobData =
   | OTPEmailJobData
   | WelcomeEmailJobData
   | PasswordResetEmailJobData
   | AccountDeletionEmailJobData
-  | ChefReferralStatementEmailJobData;
+  | ChefReferralStatementEmailJobData
+  | SaversReceiptEmailJobData
+  | SaversRecallEmailJobData;
+
+/**
+ * The address as it may appear in logs. Savers emails never log a full address (Savers privacy rule); the other
+ * types keep their existing log lines unchanged.
+ */
+export function emailForLog(data: Pick<EmailJobData, 'type' | 'email'>): string {
+  if (data.type !== EmailJobType.SAVERS_RECEIPT && data.type !== EmailJobType.SAVERS_RECALL) return data.email;
+  const [local = '', domain = ''] = data.email.split('@');
+  return `${local.slice(0, 1)}***@${domain}`;
+}

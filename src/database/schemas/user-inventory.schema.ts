@@ -52,6 +52,8 @@ export enum InventoryItemSource {
   SHOPPING_LIST = 'shopping_list',
   SHOPPING_LIST_PHOTO = 'shopping_list_photo',
   RECIPE = 'recipe',
+  /** Saveful Savers: added when a Savers order is collected (V4). */
+  SAVERS = 'savers',
 }
 
 
@@ -143,6 +145,18 @@ export class UserInventoryItem {
 
   @Prop({ type: Number, default: 0, index: true })
   position: number;
+
+  /** Saveful Savers order this item came from (svforb order public id). Only on `source: 'savers'` items. */
+  @Prop({ type: String })
+  saversOrderId?: string;
+
+  /** The Savers order line it came from; with `saversOrderId`, makes event replays add nothing twice. */
+  @Prop({ type: String })
+  saversLineId?: string;
+
+  /** "Saver Bag – check contents" on a surprise bag: the person adds what was inside. */
+  @Prop({ type: String })
+  saversNote?: string;
 }
 
 export type UserInventoryItemDocument = UserInventoryItem & Document;
@@ -157,4 +171,10 @@ UserInventoryItemSchema.index({ userId: 1, freshnessStatus: 1 });
 UserInventoryItemSchema.index({ userId: 1, ingredientId: 1 });
 UserInventoryItemSchema.index({ expiresAt: 1, isDiscarded: 1 });
 // Kitchen Insights: discards per user within a time window.
-UserInventoryItemSchema.index({ userId: 1, isDiscarded: 1, discardedAt: -1 }); 
+UserInventoryItemSchema.index({ userId: 1, isDiscarded: 1, discardedAt: -1 });
+// Saveful Savers (V4): one item per (user, order line). Partial: only Savers items are in it, so building it on the
+// existing collection indexes no existing document.
+UserInventoryItemSchema.index(
+  { userId: 1, saversOrderId: 1, saversLineId: 1 },
+  { unique: true, partialFilterExpression: { saversOrderId: { $exists: true } }, name: 'savers_order_line_unique' },
+); 
