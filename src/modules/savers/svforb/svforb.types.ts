@@ -123,3 +123,134 @@ export interface SvforbConsumer {
   /** First name; URI-encoded into the header by the client. */
   name?: string | null;
 }
+
+// ---- Orders (CONTRACT §C.2–C.5, C.7) ----
+
+export type FulfilmentType = 'SELF_COLLECT' | 'NOMINATED_COLLECTOR' | 'GIFT' | 'DELIVERY';
+export const FULFILMENT_TYPES: readonly FulfilmentType[] = ['SELF_COLLECT', 'NOMINATED_COLLECTOR', 'GIFT', 'DELIVERY'];
+export type OrdersScope = 'ACTIVE' | 'PAST' | 'GIFTS';
+export const ORDERS_SCOPES: readonly OrdersScope[] = ['ACTIVE', 'PAST', 'GIFTS'];
+export type OrderRole = 'PURCHASER' | 'NOMINEE' | 'GIFT_RECIPIENT';
+export const CHECKOUT_MAX_LINES = 10;
+export const CHECKOUT_MAX_QUANTITY = 99;
+/** svforb public ids (cuid) and anything else sv1 forwards as a path segment. */
+export const PUBLIC_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+export interface SvforbCheckoutRequest {
+  siteRef: string;
+  lines: Array<{ listingId: string; quantity: number }>;
+  fulfilmentType: FulfilmentType;
+  termsAccepted: boolean;
+  saveCard: boolean;
+  expectedTotalMinor: number;
+}
+
+export interface SvforbCheckoutResponse {
+  orderId: string;
+  reference: string;
+  totalMinor: number;
+  currency: string;
+  savingMinor: number;
+  reservationExpiresAt: string;
+  payment: {
+    provider: string;
+    clientSecret: string;
+    customerId: string;
+    ephemeralKeySecret: string;
+    merchantCountry: string;
+  };
+}
+
+export interface SvforbPaymentStatus {
+  orderId: string;
+  reference: string;
+  status: string;
+  failureReason: 'DECLINED' | 'CANCELLED' | 'EXPIRED' | 'STOCK_GONE' | null;
+}
+
+/** My Orders row. Money fields are absent for a GIFT_RECIPIENT. */
+export interface SvforbOrderRow {
+  orderId: string;
+  reference: string;
+  status: string;
+  consumerStatusLabel: string;
+  role: OrderRole;
+  fulfilmentType: FulfilmentType;
+  siteName: string;
+  siteTimezone: string;
+  collectionStart: string;
+  collectionEnd: string;
+  lines: Array<{ name: string; quantity: number }>;
+  totalMinor?: number;
+  currency?: string;
+  gift: { state: string; recipientName: string | null } | null;
+  receiptAckState: ReceiptAckState;
+}
+
+export type ReceiptAckState = 'NOT_REQUIRED' | 'PENDING' | 'ACKNOWLEDGED';
+
+export interface SvforbOrderLine {
+  lineId: string;
+  name: string;
+  quantity: number;
+  kind: ProductKind;
+  foodType: FoodType;
+  categoryKey: string;
+  unitPriceMinor?: number;
+  rating: number | null;
+}
+
+export interface SvforbOrderDetail {
+  orderId: string;
+  reference: string;
+  status: string;
+  consumerStatusLabel: string;
+  fulfilmentType: FulfilmentType;
+  role: OrderRole;
+  site: { name: string; address: string; lat: number; lng: number; siteTimezone: string };
+  lines: SvforbOrderLine[];
+  totalMinor?: number;
+  currency?: string;
+  savingMinor?: number;
+  collectionStart: string;
+  collectionEnd: string;
+  canSwipeNow: boolean;
+  canCancel: boolean;
+  cancelCutoffAt: string | null;
+  code: string | null;
+  gift: { state: string; recipientName: string | null; message: string | null } | null;
+  refund: { state: string; refundedMinor: number } | null;
+  issue: { state: string };
+  receiptAckState: ReceiptAckState;
+  rating: { allowed: boolean };
+  receiptUrl: string | null;
+}
+
+export interface SvforbOrderStatus {
+  orderId: string;
+  status: string;
+  canSwipeNow: boolean;
+  collectionStart: string;
+  collectionEnd: string;
+  lateUntil: string | null;
+  collectedAt: string | null;
+  redemptionMethod: 'CONSUMER_SWIPE' | 'RETAILER_CODE' | null;
+  receiptAckState: ReceiptAckState;
+}
+
+export interface SvforbCancelPreview {
+  orderId: string;
+  canCancel: boolean;
+  cancelCutoffAt: string;
+  refundMinor: number;
+  currency: string;
+  siteTimezone: string;
+  blockedReason: 'TOO_LATE' | 'NOT_CANCELLABLE' | null;
+}
+
+export interface SvforbCancelResult {
+  orderId: string;
+  status: string;
+  refundMinor: number;
+  currency: string;
+}

@@ -3,6 +3,7 @@ import { SaversCommonModule } from './common/savers-common.module';
 import { SaversDiscoveryModule } from './discovery/discovery.module';
 import { SaversFavouritesModule } from './favourites/favourites.module';
 import { SaversLocationsModule } from './locations/locations.module';
+import { SaversOrdersModule } from './orders/orders.module';
 import { SaversPreferencesModule } from './preferences/preferences.module';
 import { SvforbModule } from './svforb/svforb.module';
 
@@ -18,6 +19,7 @@ import { SvforbModule } from './svforb/svforb.module';
     SaversDiscoveryModule,
     SaversLocationsModule,
     SaversPreferencesModule,
+    SaversOrdersModule,
   ],
 })
 export class SaversFeaturesModule {}

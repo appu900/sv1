@@ -89,6 +89,152 @@ export const SVFORB_CONTRACT: Array<[string, (fx: Json) => void]> = [
       for (const row of (fx.response200 as { rows: Json[] }).rows) expect(keys(row)).toEqual(BATCH_ROW);
     },
   ],
+  [
+    'internal/checkout.json',
+    (fx) => {
+      expect(keys(fx.request)).toEqual([
+        'expectedTotalMinor',
+        'fulfilmentType',
+        'lines',
+        'saveCard',
+        'siteRef',
+        'termsAccepted',
+      ]);
+      const r = fx.response201 as Json;
+      expect(keys(r)).toEqual([
+        'currency',
+        'orderId',
+        'payment',
+        'reference',
+        'reservationExpiresAt',
+        'savingMinor',
+        'totalMinor',
+      ]);
+      expect(keys(r.payment)).toEqual([
+        'clientSecret',
+        'customerId',
+        'ephemeralKeySecret',
+        'merchantCountry',
+        'provider',
+      ]);
+      for (const [k, v] of Object.entries(fx))
+        if (k.startsWith('response409')) expect((v as Json).code).toMatch(/^SAVERS_/);
+    },
+  ],
+  [
+    'internal/payment-status.json',
+    (fx) => {
+      for (const v of Object.values(fx)) expect(keys(v)).toEqual(['failureReason', 'orderId', 'reference', 'status']);
+    },
+  ],
+  [
+    'internal/orders-list.json',
+    (fx) => {
+      const row = [
+        'collectionEnd',
+        'collectionStart',
+        'consumerStatusLabel',
+        'fulfilmentType',
+        'gift',
+        'lines',
+        'orderId',
+        'receiptAckState',
+        'reference',
+        'role',
+        'siteName',
+        'siteTimezone',
+        'status',
+      ];
+      for (const page of Object.values(fx) as Array<{ rows: Json[] }>) {
+        for (const r of page.rows) {
+          const money = r.role === 'GIFT_RECIPIENT' ? [] : ['currency', 'totalMinor'];
+          expect(keys(r)).toEqual([...row, ...money].sort());
+        }
+      }
+    },
+  ],
+  [
+    'internal/orders-detail.json',
+    (fx) => {
+      const base = [
+        'canCancel',
+        'canSwipeNow',
+        'cancelCutoffAt',
+        'code',
+        'collectionEnd',
+        'collectionStart',
+        'consumerStatusLabel',
+        'fulfilmentType',
+        'gift',
+        'issue',
+        'lines',
+        'orderId',
+        'rating',
+        'receiptAckState',
+        'receiptUrl',
+        'reference',
+        'refund',
+        'role',
+        'site',
+        'status',
+      ];
+      for (const d of Object.values(fx) as Json[]) {
+        const money =
+          d.role === 'PURCHASER'
+            ? ['currency', 'savingMinor', 'totalMinor']
+            : d.role === 'NOMINEE'
+              ? ['currency', 'totalMinor']
+              : [];
+        expect(keys(d)).toEqual([...base, ...money].sort());
+      }
+    },
+  ],
+  [
+    'internal/order-status.json',
+    (fx) => {
+      for (const v of Object.values(fx)) {
+        expect(keys(v)).toEqual([
+          'canSwipeNow',
+          'collectedAt',
+          'collectionEnd',
+          'collectionStart',
+          'lateUntil',
+          'orderId',
+          'receiptAckState',
+          'redemptionMethod',
+          'status',
+        ]);
+      }
+    },
+  ],
+  [
+    'internal/cancel-preview.json',
+    (fx) => {
+      for (const v of Object.values(fx)) {
+        expect(keys(v)).toEqual([
+          'blockedReason',
+          'canCancel',
+          'cancelCutoffAt',
+          'currency',
+          'orderId',
+          'refundMinor',
+          'siteTimezone',
+        ]);
+      }
+    },
+  ],
+  [
+    'internal/cancel.json',
+    (fx) => {
+      expect(keys(fx.response200)).toEqual(['currency', 'orderId', 'refundMinor', 'status']);
+    },
+  ],
+  [
+    'internal/acknowledge-receipt.json',
+    (fx) => {
+      expect(keys(fx.response200)).toEqual(['receiptAckState']);
+    },
+  ],
 ];
 
 describe('svforb internal fixtures match the shapes sv1 mirrors (CONTRACT §C)', () => {

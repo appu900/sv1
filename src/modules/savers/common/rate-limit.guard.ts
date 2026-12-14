@@ -51,8 +51,9 @@ export class SaversRateLimitGuard implements CanActivate {
       throw new HttpException(
         {
           statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          code: 'SAVERS_RATE_LIMITED',
           message: 'Too many requests. Please slow down.',
-          error: 'Too Many Requests',
+          details: { retryAfterSeconds: rule.windowSeconds },
         },
         HttpStatus.TOO_MANY_REQUESTS,
       );
