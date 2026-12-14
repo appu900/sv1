@@ -2,6 +2,12 @@
 
 # sv1 (consumer backend) — Saveful Savers milestones
 
+> ## svforb is live (2026-12-14)
+> sv1 talks to svforb's internal API at `https://s4b.saveful.app/api/v1/internal/savers/*` (HMAC, ARCHITECTURE §4).
+> Keys (secrets are in sv1's `.env` on Basir's machine, never in docs): `SVFORB_KEY_ID=SV1_2026A` (sv1 → svforb),
+> `SVFORB_EVENTS_KEY_ID=SVFORB_2026A` (svforb → sv1 events). svforb holds events as PENDING until its `SV1_EVENTS_URL`
+> is set, which happens when V3 is deployed. Swagger: `https://s4b.saveful.app/api/docs`.
+
 **Owner:** backend (Basir). **Repo:** `sv1` (NestJS 11, Mongoose/MongoDB — the same database saveful-india-web
 reads, Redis, BullMQ, SQS, FCM + Expo push, prefix `/api`). **Starts after:** svforb S6 (internal API + outbox) is
 merged and running locally. sv1 is a **BFF**: it owns consumer-side data (favourites, saved locations,
