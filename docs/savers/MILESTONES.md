@@ -38,7 +38,7 @@ Read before any milestone: `docs/savers/SPEC.md` (§6–§9, §14), `ARCHITECTUR
 | V3 | Events receiver + order notifications + receipt email | S6–S9 | app push | ✅ 2026-12-14 (`2d000eb`) |
 | V4 | Collection: swipe, post-collection, My Kitchen auto-add, savings records | S8 | app A6, A8 | ✅ 2026-12-14 (`1b5c4b8`) |
 | V5 | Gifts & nominees, issues, ratings, saved cards | S10, S11 | app A7 | ✅ 2026-12-14 (`9142ec8`) |
-| V6 | Discovery notifications matcher | S6 | app A9 | ☐ |
+| V6 | Discovery notifications matcher | S6 | app A9 | ✅ 2026-12-14 (`094c2e7`) |
 | V7 | My Savings, funnel analytics capture, account deletion, deep-link redirects | S10 | app A8, india-web W1 | ☐ |
 | V8 | Hardening: contract tests, load, alerts, QA, deployment | S15 | release | ☐ |
 
