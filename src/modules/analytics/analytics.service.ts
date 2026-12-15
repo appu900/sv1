@@ -22,6 +22,11 @@ import { normalizeObjectIdArray } from 'src/modules/analytics/utils/object-id-ar
 import { SurveyConfigService } from '../survey-config/survey-config.service';
 import { AiImpactService } from './ai-impact.service';
 import { ImpactRequestItem } from './utils/ai-impact.util';
+import {
+  RateSettings,
+  flatImpactRates,
+  savingsForFoodGrams,
+} from './utils/impact-pricing.util';
 
 type LeaderboardPeriodOption = 'ALL_TIME' | 'YEARLY' | 'MONTHLY' | 'WEEKLY' | 'DAILY';
 type LeaderboardMetricOption = 'MEALS_COOKED' | 'FOOD_SAVED' | 'MONEY_SAVED' | 'BADGES' | 'CO2_SAVED' | 'BOTH';
@@ -284,34 +289,30 @@ async saveFood(
     }));
   }
 
-  let countryRates: Array<{ countryCode: string; countryName?: string; costPerGram: number; isActive?: boolean }> | null =
-    null;
+  // One rate everywhere: the same money and CO2 per kg as the weekly
+  // check-in, read from the same survey settings.
+  let rateSettings: RateSettings | null = null;
   try {
-    const surveyConfig = await this.surveyConfigService.getActiveConfig();
-    countryRates = surveyConfig?.countryRates ?? null;
+    rateSettings = await this.surveyConfigService.getActiveConfig();
   } catch (err: any) {
     this.logger.warn(`survey config unavailable for money calc: ${err?.message}`);
   }
 
- 
   const resolved = await this.aiImpactService.resolveBatch(
     impactItems,
     country,
-    countryRates,
+    rateSettings?.countryRates ?? null,
+    flatImpactRates(country, rateSettings),
   );
 
   const foodSavedInGrams = resolved.reduce((sum, r) => sum + r.weightInGrams, 0);
   const ingredientNames =
     resolved.map(r => r.ingredient).filter(Boolean).join(', ') || 'none';
 
-  const totalPriceInLocalCurrency =
-    Math.round(
-      resolved.reduce((sum, r) => sum + r.priceInLocalCurrency, 0) * 100,
-    ) / 100;
-  const totalCo2SavedInGrams = resolved.reduce(
-    (sum, r) => sum + r.co2SavedInGrams,
-    0,
-  );
+  // Totals come from the total weight, so they are exactly "kg x rate" and
+  // do not pick up a cent of rounding from each ingredient.
+  const { money: totalPriceInLocalCurrency, co2Grams: totalCo2SavedInGrams } =
+    savingsForFoodGrams(foodSavedInGrams, country, rateSettings);
 
   const priceResults: PriceCalculationResult[] = resolved.map(r => ({
     ingredient: r.ingredient,

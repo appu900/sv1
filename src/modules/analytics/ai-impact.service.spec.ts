@@ -237,7 +237,7 @@ describe('AiImpactService', () => {
 
       expect(row.source).toBe('fallback');
       expect(row.priceInLocalCurrency).toBe(4);
-      expect(row.co2SavedInGrams).toBe(2100);
+      expect(row.co2SavedInGrams).toBe(1000 * CO2E_KG_PER_KG_FALLBACK);
     });
 
     it('handles malformed AI JSON', async () => {
@@ -260,6 +260,64 @@ describe('AiImpactService', () => {
         null,
       );
       expect(row.priceInLocalCurrency).toBe(10);
+    });
+  });
+
+  describe('one rate everywhere (flat rates passed in)', () => {
+    const ONE_RATE = { pricePerKg: 14.64, co2eKgPerKg: 1.9 };
+
+    it('prices every ingredient at the one rate without asking the AI for prices', async () => {
+      const { service, callAi, redis } = makeService([]);
+
+      const rows = await service.resolveBatch(
+        [
+          { name: 'beef mince', weightGrams: 500 },
+          { name: 'carrot', weightGrams: 100 },
+        ],
+        'Australia',
+        AU_RATES,
+        ONE_RATE,
+      );
+
+      expect(callAi).not.toHaveBeenCalled();
+      expect(rows.map((r) => r.priceInLocalCurrency)).toEqual([7.32, 1.46]);
+      expect(rows.map((r) => r.co2SavedInGrams)).toEqual([950, 190]);
+      // Nothing about prices is read from or written to the cache.
+      expect(redis.getCalls.filter((k) => k.includes(':rate:'))).toEqual([]);
+      expect(redis.setCalls.filter((c) => c.key.includes(':rate:'))).toEqual([]);
+    });
+
+    it('still asks the AI to turn "2 cups" into grams, and ignores its prices', async () => {
+      const { service, callAi } = makeService([
+        JSON.stringify({ r: [{ i: 1, g: 300, p: 60, c: 27 }] }),
+      ]);
+
+      const [row] = await service.resolveBatch(
+        [{ name: 'rice', quantity: '2 cups' }],
+        'Australia',
+        AU_RATES,
+        ONE_RATE,
+      );
+
+      expect(callAi).toHaveBeenCalledTimes(1);
+      expect(row.weightInGrams).toBe(300);
+      expect(row.priceInLocalCurrency).toBe(4.39); // 0.3 kg x 14.64, not 0.3 x 60
+      expect(row.co2SavedInGrams).toBe(570); // 300 g x 1.9, not x 27
+    });
+
+    it('ignores a price already cached for the ingredient', async () => {
+      const { service, redis } = makeService([]);
+      redis.store.set('analytics:impact:rate:v3:Australia:beef', { p: 40, c: 60 });
+
+      const [row] = await service.resolveBatch(
+        [{ name: 'beef', weightGrams: 1000 }],
+        'Australia',
+        AU_RATES,
+        ONE_RATE,
+      );
+
+      expect(row.priceInLocalCurrency).toBe(14.64);
+      expect(row.co2SavedInGrams).toBe(1900);
     });
   });
 

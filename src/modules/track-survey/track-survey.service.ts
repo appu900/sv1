@@ -20,7 +20,7 @@ import { QantasService } from '../qantas/qantas.service';
 import { SurveyConfigService } from '../survey-config/survey-config.service';
 import { SurveyConfigDocument } from 'src/database/schemas/survey-config.schema';
 import {
-  moneySavedFromFoodGrams,
+  savingsForFoodGrams,
   resolveCurrencySymbol,
 } from '../analytics/utils/impact-pricing.util';
 
@@ -84,7 +84,7 @@ export class TrackSurveyService {
       throw new BadRequestException('User has no country set — please complete onboarding');
     }
 
-    const { co2PerGram, avgWeeklyWasteGrams, scrapsWeightPerUnit, leftoversWeightPerUnit } =
+    const { avgWeeklyWasteGrams, scrapsWeightPerUnit, leftoversWeightPerUnit } =
       config.calculationConstants;
 
     const scrapsWeight = dto.scraps * scrapsWeightPerUnit;
@@ -100,13 +100,13 @@ export class TrackSurveyService {
     const totalWasteGrams = scrapsWeight + leftoversWeight + produceWeight;
     const foodSaved = Math.max(0, avgWeeklyWasteGrams - totalWasteGrams);
 
-    const co2_savings = Math.round(foodSaved * co2PerGram);
-    // Same country-rate lookup as track money saved, so "Australia" and "AU"
-    // both resolve to AUD instead of falling back to India/₹.
-    const cost_savings = moneySavedFromFoodGrams(
+    // One rate everywhere: the same money and CO2 per kg as a cooked meal
+    // (impact-pricing.util.ts). The country lookup treats "Australia" and
+    // "AU" alike, so neither falls back to India/₹.
+    const { money: cost_savings, co2Grams: co2_savings } = savingsForFoodGrams(
       foodSaved,
       dto.country,
-      config.countryRates,
+      config,
     );
 
     return {

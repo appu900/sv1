@@ -65,10 +65,19 @@ export class AiImpactService {
     return fallbackPriceInLocalCurrency(1000, country);
   }
 
+  /**
+   * Weight, money and CO2 for each ingredient of a cooked meal.
+   *
+   * Pass `flat` to price every ingredient at the one rate (see
+   * impact-pricing.util.ts). The AI is then only asked for what it is still
+   * needed for: turning "2 cups" or "1 bunch" into grams. Without `flat` each
+   * ingredient is priced at its own AI-estimated rate, as before.
+   */
   async resolveBatch(
     items: ImpactRequestItem[],
     country: string,
     countryRates?: CountryRateLike[] | null,
+    flat?: ImpactRates | null,
   ): Promise<ResolvedImpact[]> {
     const flatPerKg = this.flatPricePerKg(country, countryRates);
     const fallbackRates: ImpactRates = {
@@ -96,7 +105,7 @@ export class AiImpactService {
     const [cachedRates, cachedWeights] = await Promise.all([
       Promise.all(
         prepared.map((p) =>
-          p.name ? this.readRates(p.nameKey, country) : Promise.resolve(null),
+          p.name && !flat ? this.readRates(p.nameKey, country) : Promise.resolve(null),
         ),
       ),
       Promise.all(
@@ -116,7 +125,7 @@ export class AiImpactService {
       const effectiveWeight = p.needsWeight ? cachedWeights[i] : p.knownWeight;
       if (weightKnown && (effectiveWeight ?? 0) <= 0) continue;
 
-      const needsRates = cachedRates[i] == null;
+      const needsRates = !flat && cachedRates[i] == null;
       const needsWeightFromAi = p.needsWeight && cachedWeights[i] == null;
       if (needsRates || needsWeightFromAi) pendingIndexes.push(i);
     }
@@ -172,13 +181,18 @@ export class AiImpactService {
 
       const cached = cachedRates[i];
       const aiRates = fromAi?.rates ?? null;
-      const rates = cached ?? aiRates ?? fallbackRates;
-      if (cached == null && aiRates != null) {
+      const rates = flat ?? cached ?? aiRates ?? fallbackRates;
+      if (!flat && cached == null && aiRates != null) {
         cacheWrites.push(this.writeRates(p.nameKey, country, aiRates));
       }
 
-      const source: ResolvedImpact['source'] =
-        cached != null ? 'cache' : aiRates != null ? 'ai' : 'fallback';
+      const source: ResolvedImpact['source'] = flat
+        ? 'fallback'
+        : cached != null
+          ? 'cache'
+          : aiRates != null
+            ? 'ai'
+            : 'fallback';
 
       const impact = impactFromRates(weightInGrams, rates);
       results.push({

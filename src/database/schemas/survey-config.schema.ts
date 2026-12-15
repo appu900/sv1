@@ -92,7 +92,7 @@ export class SurveyConfig {
       // Keep in step with CO2_KG_PER_KG_FOOD_SAVED in
       // modules/analytics/utils/impact-pricing.util.ts — the survey and the
       // cook-event paths must not report a user different CO2 per kg saved.
-      co2PerGram: 2.1,
+      co2PerGram: 1.9,
       avgWeeklyWasteGrams: 5000,
       scrapsWeightPerUnit: 150,
       leftoversWeightPerUnit: 500,

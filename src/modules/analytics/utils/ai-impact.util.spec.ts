@@ -145,8 +145,8 @@ describe('ai-impact.util', () => {
         pricePerKg: 10,
         co2eKgPerKg: CO2E_KG_PER_KG_FALLBACK,
       });
-      // Same answer the old flat formula produced: 3000 g x 2.1
-      expect(co2SavedInGrams).toBe(6300);
+      // The one CO2 rate: 3000 g x 1.9
+      expect(co2SavedInGrams).toBe(5700);
     });
 
     it('rounds money to 2dp and CO2 to whole grams', () => {

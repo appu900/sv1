@@ -197,7 +197,7 @@ export class SurveyConfigService {
       ],
       countryRates: [
         { countryCode: 'IN', countryName: 'India', costPerGram: 0.015, currencySymbol: '₹', isActive: true },
-        { countryCode: 'AU', countryName: 'Australia', costPerGram: 0.004, currencySymbol: 'A$', isActive: true },
+        { countryCode: 'AU', countryName: 'Australia', costPerGram: 0.01464, currencySymbol: 'A$', isActive: true },
         { countryCode: 'NZ', countryName: 'New Zealand', costPerGram: 0.005, currencySymbol: 'NZ$', isActive: true },
         { countryCode: 'US', countryName: 'United States', costPerGram: 0.003, currencySymbol: '$', isActive: true },
         { countryCode: 'GB', countryName: 'United Kingdom', costPerGram: 0.0035, currencySymbol: '£', isActive: true },
@@ -212,7 +212,7 @@ export class SurveyConfigService {
       ],
       calculationConstants: {
         // Matches CO2_KG_PER_KG_FOOD_SAVED (analytics/utils/impact-pricing.util.ts).
-        co2PerGram: 2.1,
+        co2PerGram: 1.9,
         avgWeeklyWasteGrams: 5000,
         scrapsWeightPerUnit: 150,
         leftoversWeightPerUnit: 500,

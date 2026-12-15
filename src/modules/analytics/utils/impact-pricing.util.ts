@@ -1,10 +1,26 @@
 import { fallbackPriceInLocalCurrency } from './fallback-pricing.util';
 
-export const CO2_KG_PER_KG_FOOD_SAVED = 2.1;
+/**
+ * ONE RATE EVERYWHERE (client deck 8 Dec, recheck 14 Dec 2026).
+ *
+ * Food saved is turned into money and CO2 at one rate per country, whichever
+ * screen shows it: the Track total from cooked meals, the weekly check-in,
+ * chef and group totals. The rates live in the active survey settings
+ * (`countryRates[].costPerGram`, `calculationConstants.co2PerGram`), which the
+ * admin panel edits; the figures below are only the fall-back when those
+ * settings cannot be read.
+ *
+ * Australia is A$14.64 per kg and CO2 is 1.9 kg per kg of food. Both are the
+ * original Saveful app's rates: they are what the bulk of stored history
+ * already used. The rebuilt app had drifted to three money rates (per-
+ * ingredient AI prices on cooked meals, A$4 per kg on check-ins, A$8 per kg
+ * as a fall-back) and three CO2 rates (AI per ingredient, 2.5, 2.1).
+ */
+export const CO2_KG_PER_KG_FOOD_SAVED = 1.9;
 
 export const DEFAULT_COST_PER_GRAM: Record<string, number> = {
   IN: 0.015,
-  AU: 0.004,
+  AU: 0.01464,
   NZ: 0.005,
   US: 0.003,
   GB: 0.0035,
@@ -168,7 +184,52 @@ export function moneySavedFromFoodGrams(
   return fallbackPriceInLocalCurrency(grams, country);
 }
 
-export function co2SavedInGramsFromFood(foodSavedInGrams: number): number {
+/** The parts of the survey settings that hold the rates. */
+export type RateSettings = {
+  countryRates?: CountryRateLike[] | null;
+  calculationConstants?: { co2PerGram?: number | null } | null;
+};
+
+/** Kg of CO2 per kg of food saved: the settings' figure, else the default. */
+export function co2KgPerKgFood(settings?: RateSettings | null): number {
+  const configured = Number(settings?.calculationConstants?.co2PerGram);
+  return Number.isFinite(configured) && configured > 0 ? configured : CO2_KG_PER_KG_FOOD_SAVED;
+}
+
+export function co2SavedInGramsFromFood(
+  foodSavedInGrams: number,
+  settings?: RateSettings | null,
+): number {
   const grams = Math.max(0, Number(foodSavedInGrams) || 0);
-  return grams * CO2_KG_PER_KG_FOOD_SAVED;
+  return Math.round(grams * co2KgPerKgFood(settings));
+}
+
+/**
+ * Money and CO2 for an amount of food saved, at the one rate. Every screen's
+ * figures come from here, so they always agree with each other.
+ */
+export function savingsForFoodGrams(
+  foodSavedInGrams: number,
+  country: string,
+  settings?: RateSettings | null,
+): { money: number; co2Grams: number } {
+  return {
+    money: moneySavedFromFoodGrams(foodSavedInGrams, country, settings?.countryRates),
+    co2Grams: co2SavedInGramsFromFood(foodSavedInGrams, settings),
+  };
+}
+
+/** The one rate as "per kg" figures, for pricing a meal ingredient by ingredient. */
+export function flatImpactRates(
+  country: string,
+  settings?: RateSettings | null,
+): { pricePerKg: number; co2eKgPerKg: number } {
+  const costPerGram = resolveCostPerGram(country, settings?.countryRates);
+  return {
+    pricePerKg:
+      costPerGram != null && costPerGram > 0
+        ? costPerGram * 1000
+        : fallbackPriceInLocalCurrency(1000, country),
+    co2eKgPerKg: co2KgPerKgFood(settings),
+  };
 }

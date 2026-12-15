@@ -1,4 +1,5 @@
-export const CO2E_KG_PER_KG_FALLBACK = 2.1;
+// Same figure as CO2_KG_PER_KG_FOOD_SAVED (impact-pricing.util.ts).
+export const CO2E_KG_PER_KG_FALLBACK = 1.9;
 
 export const CO2E_MIN_KG_PER_KG = 0.05;
 export const CO2E_MAX_KG_PER_KG = 100;

@@ -2,7 +2,7 @@ const FALLBACK_PRICE_PER_KG: Record<string, number> = {
   India: 120,
   'United States': 6,
   'United Kingdom': 5,
-  Australia: 8,
+  Australia: 14.64,
   Canada: 7,
   Germany: 6,
   France: 6,
@@ -22,7 +22,8 @@ export function fallbackPriceInLocalCurrency(
   return Number((perKg * kg).toFixed(2));
 }
 
-const FALLBACK_CO2_PER_KG_FOOD = 2.1;
+// Same figure as CO2_KG_PER_KG_FOOD_SAVED (impact-pricing.util.ts).
+const FALLBACK_CO2_PER_KG_FOOD = 1.9;
 
 export function fallbackCo2SavedKg(weightInGrams: number): number {
   const kg = Math.max(0, weightInGrams) / 1000;
